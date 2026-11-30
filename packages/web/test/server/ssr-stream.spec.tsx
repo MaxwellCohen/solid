@@ -1896,8 +1896,76 @@ describe("SSR Streaming — Asset Discovery", () => {
 // CSS Asset Handling in Streaming
 // ============================================================================
 
+describe("SSR Streaming — the runtime's optional parts", () => {
+  async function stream(content: () => any, nested?: boolean) {
+    const gate = deferred<string>();
+    const inner = deferred<string>();
+    function Async(props: { p: Promise<string>; children?: any }) {
+      const data = createMemo(async () => props.p);
+      return (
+        <span>
+          {data()}
+          {props.children}
+        </span>
+      );
+    }
+    function App() {
+      return (
+        <html>
+          <head>
+            <title>Test</title>
+          </head>
+          <body>
+            {content()}
+            <Loading fallback={<span>Wait</span>}>
+              <Async p={gate.promise}>
+                {nested && (
+                  <Loading fallback={<i>inner</i>}>
+                    <Async p={inner.promise} />
+                  </Loading>
+                )}
+              </Async>
+            </Loading>
+          </body>
+        </html>
+      );
+    }
+    const { chunks } = await collectChunks(() => <App />, {
+      onCompleteShell() {
+        queueMicrotask(() => gate.resolve("gate"));
+        setTimeout(() => inner.resolve("inner"), 5);
+      }
+    });
+    return chunks.join("");
+  }
+
+  test("a page with no svg, math or nested boundary sends neither", async () => {
+    const html = await stream(() => <p>plain</p>);
+    expect(html).toContain("function $dfr(");
+    expect(html).not.toContain("function $dfn(");
+    expect(html).not.toContain("function $dfz(");
+  });
+
+  test("svg markup sends the namespace reparse once", async () => {
+    const html = await stream(() => (
+      <svg>
+        <circle r="1" />
+      </svg>
+    ));
+    expect(html.split("function $dfn(").length).toBe(2);
+    // in the script that runs the first swap
+    const first = html.match(/<script>(?:(?!<\/script>)[\s\S])*\$df\("(?:(?!<\/script>)[\s\S])*<\/script>/)![0];
+    expect(first).toContain("function $dfn(");
+  });
+
+  test("a fragment with a boundary inside sends the list upkeep once", async () => {
+    const html = await stream(() => <p>plain</p>, true);
+    expect(html.split("function $dfz(").length).toBe(2);
+  });
+});
+
 describe("SSR Streaming — CSS Asset Handling", () => {
-  test("REPLACE_SCRIPT includes $dfs and $dfc helper definitions", async () => {
+  test("the runtime leaves out the stylesheet gate when no link is gated", async () => {
     const manifest = {
       "./Comp.tsx": { file: "assets/comp.js" }
     };
@@ -1935,8 +2003,8 @@ describe("SSR Streaming — CSS Asset Handling", () => {
       }
     });
     const streamOutput = chunks.slice(1).join("");
-    expect(streamOutput).toContain("function $dfs(");
-    expect(streamOutput).toContain("function $dfc(");
+    expect(streamOutput).not.toContain("function $dfs(");
+    expect(streamOutput).not.toContain("function $dfc(");
     expect(streamOutput).toContain("function $df(");
   });
 

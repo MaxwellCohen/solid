@@ -7,12 +7,16 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const src = readFileSync("src/server.ts", "utf8");
-const SCRIPT = src.match(/const REPLACE_SCRIPT = `([^`]+)`/)![1];
+const SCRIPT = ["REPLACE", "FOREIGN", "LISTS"]
+  .map(k => src.match(new RegExp(`const ${k}_SCRIPT = \`([^\`]+)\``))![1])
+  .join(";");
 
 function boot() {
   const fe = vi.fn();
   (globalThis as any)._$HY = { fe };
-  new Function(SCRIPT + ";globalThis.$df=$df;globalThis.$dfl=$dfl")();
+  new Function(
+    SCRIPT + ";globalThis.$df=$df;globalThis.$dfl=$dfl;globalThis.$dfn=$dfn;globalThis.$dfz=$dfz"
+  )();
   return fe;
 }
 
@@ -167,7 +171,7 @@ describe("$df with templateFor ranges", () => {
     const fe = boot();
     (globalThis as any).$df("X");
     expect(document.body.innerHTML).toBe("<p>a</p><b>done</b><p>z</p>");
-    expect(fe).toHaveBeenCalledWith("X");
+    expect(fe).toHaveBeenCalledWith("X", undefined);
     // idempotent
     (globalThis as any).$df("X");
     expect(fe).toHaveBeenCalledOnce();

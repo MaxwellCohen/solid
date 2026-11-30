@@ -106,6 +106,12 @@ describe("streamed fragment stylesheet gate", () => {
     );
   });
 
+  it("sends the gate code once, ahead of the first gated link", async () => {
+    const html = await renderGatedFragment(["/a.css", "/b.css"]);
+    expect(html.split("function $dfs(").length).toBe(2);
+    expect(html.indexOf("function $dfe(")).toBeLessThan(html.indexOf('<link rel="stylesheet"'));
+  });
+
   it("writes the template after the gate and ahead of its links", async () => {
     const html = await renderGatedFragment(["/a.css"]);
     const gate = html.indexOf('$dfs("gated"');
