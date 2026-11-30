@@ -1623,8 +1623,9 @@ export function installHydrationRuntime() {
     // hydration, dropping server text-hole separators.
     claimInitial(parent, multi, initial) {
       if (isHydrating(parent)) {
-        if (!multi && initial === undefined && parent) initial = claimChildNodes(parent);
-        else if (Array.isArray(initial)) stripTextSeparators(initial);
+        if (!multi && initial === undefined && parent)
+          initial = collectClaimNodes(parent.childNodes, true);
+        else if (Array.isArray(initial)) collectClaimNodes(initial);
       }
       return initial;
     },
@@ -1661,8 +1662,8 @@ export function installHydrationRuntime() {
           nodes.unshift(node);
           node = node.previousSibling;
         }
-      } else return claimChildNodes(parent);
-      return stripTextSeparators(nodes);
+      } else return collectClaimNodes(parent.childNodes, true);
+      return collectClaimNodes(nodes);
     },
     // eventHandler(): replayed server events are deduped against the live
     // event queue during hydration.
@@ -1677,44 +1678,26 @@ export function installHydrationRuntime() {
 }
 
 // Drop the `<!--!$-->` text-hole separators the server emits so adjacent
-// text nodes stay individually claimable; the array is compacted in place.
+// text nodes stay individually claimable. Compact captured arrays in place;
+// copy live child nodes in one pass.
 // A pending boundary's placeholder scaffolding stays in the claim array: the
 // boundary renders it around its fallback (`sharedConfig.fragmentRange`), so
 // positions line up and the scaffold moves and leaves with the boundary.
-function stripTextSeparators(nodes) {
-  let j = 0;
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i],
-      t = node.nodeType;
-    if (t === 8 && node.nodeValue === "!$") {
+function collectClaimNodes(nodes, live = false) {
+  const out = live ? [] : nodes;
+  let write = 0;
+  for (let read = 0, length = nodes.length; read < length; read++) {
+    const node = nodes[read];
+    if (node.nodeType === 8 && node.nodeValue === "!$") {
       node.remove();
-      continue;
-    }
-    nodes[j++] = node;
+      // The live list shifts, while a captured marker array stays fixed.
+      if (live) {
+        read--;
+        length--;
+      }
+    } else out[write++] = node;
   }
-  nodes.length = j;
-  return nodes;
-}
-
-// The claim array for a parent's children: one indexed pass over the live
-// childNodes with the separators dropped as it copies. This runs for every
-// insert() during hydration, so it avoids `[...parent.childNodes]` (the
-// iterator protocol over a live NodeList) followed by a second compacting
-// pass. Removing a `<!--!$-->` shifts the live list, so the index holds.
-function claimChildNodes(parent) {
-  const live = parent.childNodes;
-  const out = [];
-  for (let i = 0, n = live.length; i < n; i++) {
-    const node = live[i],
-      t = node.nodeType;
-    if (t === 8 && node.nodeValue === "!$") {
-      node.remove();
-      i--;
-      n--;
-      continue;
-    }
-    out.push(node);
-  }
+  out.length = write;
   return out;
 }
 
@@ -3307,6 +3290,19 @@ function insertExpression(parent, value, current, marker) {
           // the fresh detached node this path used to allocate triggered.
           return current;
         }
+      }
+      // A deferred Loading boundary may claim nothing while its siblings
+      // claim in place. Keep the whole region tracked until a mutation pass
+      // can replace the boundary's server nodes if its module preload fails.
+      // (The app's nodes only: not what a stream leaves beside them.)
+      if (arr && Array.isArray(current) && value.length < current.length) {
+        let next = 0;
+        for (const node of value) {
+          const index = current.indexOf(node, next);
+          if (index === -1) return value;
+          next = index + 1;
+        }
+        return current.filter(n => n.nodeType !== 1 || n.hasAttribute("_hk") || value.includes(n));
       }
     }
     return value;
