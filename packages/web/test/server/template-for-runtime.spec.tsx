@@ -249,12 +249,21 @@ describe("$df with templateFor ranges", () => {
     expect(fe).toHaveBeenCalledOnce();
   });
 
-  test("a `pl-*` placeholder (frame markup, older documents) still swaps", () => {
-    document.body.innerHTML =
+  test("a `pl-*` template is not a placeholder: its fragment waits", () => {
+    const html =
       '<template id="pl-Y"></template><i>wait</i><!--pl-Y--><template id="Y"><b>ok</b></template>';
+    document.body.innerHTML = html;
     boot();
-    (globalThis as any).$df("Y");
-    expect(document.body.innerHTML).toBe("<b>ok</b>");
+    expect((globalThis as any).$df("Y")).toBe(0);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
+  test("a range that arrived outside the parser and the runtime is found at its swap", () => {
+    boot();
+    document.body.innerHTML =
+      '<!--?start name="L"--><i>wait</i><!--?end name="L"--><template id="L" for="L"><b>late</b></template>';
+    expect((globalThis as any).$df("L")).toBe(1);
+    expect(document.body.innerHTML).toBe("<b>late</b>");
   });
 
   const SVG = "http://www.w3.org/2000/svg";
@@ -284,7 +293,7 @@ describe("$df with templateFor ranges", () => {
 
   test("SVG placeholder: content is reparsed into the SVG namespace", () => {
     document.body.innerHTML =
-      '<svg id="s"><template id="pl-S"></template><!--pl-S--></svg>' +
+      '<svg id="s"><!--?start name="S"--><!--?end name="S"--></svg>' +
       '<template id="S"><circle r="2"></circle><text>hi</text></template>';
     boot();
     (globalThis as any).$df("S");
@@ -295,7 +304,7 @@ describe("$df with templateFor ranges", () => {
 
   test("SVG placeholder: where Trusted Types block the reparse, the content still goes in", () => {
     document.body.innerHTML =
-      '<svg id="t"><template id="pl-T"></template><!--pl-T--></svg>' +
+      '<svg id="t"><!--?start name="T"--><!--?end name="T"--></svg>' +
       '<template id="T"><circle r="2"></circle></template>';
     const fe = boot();
     const create = document.createElementNS;
@@ -319,7 +328,7 @@ describe("$df with templateFor ranges", () => {
 
   test("SVG placeholder: an <image> the HTML parser read as <img> is an SVG image", () => {
     document.body.innerHTML =
-      '<svg id="i"><template id="pl-I"></template><!--pl-I--></svg>' +
+      '<svg id="i"><!--?start name="I"--><!--?end name="I"--></svg>' +
       '<template id="I"><image href="a.png" width="3"></image>' +
       '<foreignObject><img src="b.png"></foreignObject></template>';
     boot();
@@ -334,20 +343,9 @@ describe("$df with templateFor ranges", () => {
     expect(img.namespaceURI).toBe("http://www.w3.org/1999/xhtml");
   });
 
-  test("SVG placeholder: a collapsed fallback is the placeholder's children", () => {
-    // Inside <svg> `<template>` is a foreign element: no `content`.
-    document.body.innerHTML =
-      '<svg id="c"><template id="pl-V"><desc>wait</desc></template><!--pl-V--></svg>';
-    boot();
-    (globalThis as any).$dfl("V");
-    const shown = document.getElementById("pl-V")!.nextSibling as Element;
-    expect(shown.localName).toBe("desc");
-    expect(shown.namespaceURI).toBe(SVG);
-  });
-
   test("MathML placeholder: content is reparsed into the MathML namespace", () => {
     document.body.innerHTML =
-      '<math id="m"><template id="pl-M"></template><!--pl-M--></math>' +
+      '<math id="m"><!--?start name="M"--><!--?end name="M"--></math>' +
       '<template id="M"><mi>x</mi><mo>+</mo></template>';
     boot();
     (globalThis as any).$df("M");
@@ -358,7 +356,7 @@ describe("$df with templateFor ranges", () => {
 
   test("foreignObject placeholder keeps HTML content", () => {
     document.body.innerHTML =
-      '<svg><foreignObject id="f"><template id="pl-F"></template><!--pl-F--></foreignObject></svg>' +
+      '<svg><foreignObject id="f"><!--?start name="F"--><!--?end name="F"--></foreignObject></svg>' +
       '<template id="F"><div>ok</div></template>';
     boot();
     (globalThis as any).$df("F");

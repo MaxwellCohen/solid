@@ -2582,16 +2582,16 @@ function fragmentPolicy(id: string) {
 // owning range disposed) is nobody's: the swap holds.
 function ownedFragment(id: string) {
   const hy = (globalThis as any)._$HY;
-  let pl = placeholder(id);
-  // (A marker has no `closest`: its parent stands in.)
-  if (pl && !pl.closest) pl = pl.parentNode;
-  return !!(pl && pl.closest && hy.fa && hy.fa(pl));
+  // (A marker has no `closest`: its parent stands in. The runtime's lookup
+  // finds a marker that arrived outside the parser.)
+  const el = ((globalThis as any).$dpl?.(id) || placeholder(id))?.parentNode;
+  return !!(el && el.closest && hy.fa && hy.fa(el));
 }
 
 // A fragment's placeholder in the document: the start marker the inline
-// runtime listed (`$dpm`), or a `pl-*` template.
+// runtime listed (`$dpm`).
 function placeholder(id: string, p = (globalThis as any).$dpm?.[id]) {
-  return (p && p.isConnected && p) || document.getElementById("pl-" + id);
+  return p && p.isConnected && p;
 }
 
 // A held swap replays the moment its boundary shows up — BEFORE any of the

@@ -2631,7 +2631,7 @@ export function hydrate(code, element, options = {}) {
           done.push(c, n);
           (hy.hs ||= {})[m[2]] = l = [];
           while ((c = c.nextSibling) && c !== n)
-            (c.nodeType !== 1 || c.hasAttribute("_hk") || c.hasAttribute("p") || /^pl-/.test(c.id)
+            (c.nodeType !== 1 || c.hasAttribute("_hk") || c.hasAttribute("p")
               ? l
               : (l.x ||= [])
             ).push(c);
@@ -2652,22 +2652,13 @@ export function hydrate(code, element, options = {}) {
       fe && fe(id, parent);
     })._$s = 1;
   }
-  // A placeholder: its first node (the listed start marker, or a `pl-*`
-  // template), its closer, whether its fallback is still parked, and the
-  // template a range parks it in.
+  // A placeholder: its start marker, its end marker, whether its fallback
+  // is still parked, and the template that parks it.
   sharedConfig.fragmentRange = id => {
     let lead = globalThis.$dpm && globalThis.$dpm[id],
-      end,
-      text;
-    end = lead = (lead && lead.isConnected && lead) || document.getElementById("pl-" + id);
-    while (
-      end &&
-      (end = end.nextSibling) &&
-      (text = marker(end)) !== "pl-" + id &&
-      text !== `?end name="${id}"`
-    );
-    if (!lead) return;
-    if (lead.nodeType === 1) return [lead, end, !lead._$fl && !!(lead.content || lead).firstChild];
+      end = lead;
+    if (!lead || !lead.isConnected) return;
+    while ((end = end.nextSibling) && marker(end) !== `?end name="${id}"`);
     const park = lead.nextSibling;
     return [lead, end, !!park && park.localName === "template" && park.hasAttribute("p"), park];
   };

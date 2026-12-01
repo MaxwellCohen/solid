@@ -43,7 +43,7 @@ function renderGatedFragment(links, options) {
         ctx._currentBoundaryId = null;
         done('<span id="content">content</span>');
       }, 10);
-      return r.ssr`<div><template id="pl-gated"></template><span id="fallback">fallback</span><!--pl-gated--></div>`;
+      return r.ssr`<div><?start name="gated"><span id="fallback">fallback</span><?end name="gated"></div>`;
     }, options)
   );
 }

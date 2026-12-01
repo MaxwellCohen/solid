@@ -29,6 +29,7 @@
 // The boundary element index is a once-per-boot module cache (first lookup
 // scans the document), so both tests' boundaries are seeded into ONE document
 // up front and each test adopts its own fid.
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createRoot, enableHydration, flush, Loading } from "solid-js";
 import { hydrate } from "@solidjs/web";
@@ -52,29 +53,14 @@ function declareFragment(id: string) {
   (window as any)._$HY.r[`${id}_fr`] = { then() {} };
 }
 
-/** The inline runtime's raw swap, faithful to $dfr in REPLACE_SCRIPT: remove
- *  the fallback between `template#pl-<id>` and the `<!--pl-<id>-->` end
- *  comment, replace the comment with `template#<id>`'s content, record the
- *  reveal (`_$HY.v`), announce it (`_$HY.fe`). */
+/** The inline runtime's raw swap: `$dfr` and what it needs, from
+ *  REPLACE_SCRIPT itself. */
 function installSwapRuntime() {
-  (globalThis as any).$dfr = (e: string) => {
-    const n = document.getElementById(e) as HTMLTemplateElement | null;
-    if (!n) return 0;
-    let o: ChildNode | null = document.getElementById("pl-" + e);
-    if (!o) return 0;
-    while (o && !(o.nodeType === 8 && o.nodeValue === "pl-" + e)) {
-      const t: ChildNode | null = o.nextSibling;
-      o.remove();
-      o = t;
-    }
-    const parent = o!.parentNode;
-    (o as ChildNode).replaceWith(n.content);
-    n.remove();
-    const hy = (window as any)._$HY;
-    (hy.v = hy.v || {})[e] = 1;
-    hy.fe(e, parent);
-    return 1;
-  };
+  delete (globalThis as any).$dpm;
+  const runtime = readFileSync("src/server.ts", "utf8").match(
+    /const REPLACE_SCRIPT = `([^`]+)`/
+  )![1];
+  (0, eval)(runtime.replace(/\$dpi\(document\)$/, ""));
 }
 
 /** The stream's `$df(id)` route: through the policy when installed. */
@@ -111,7 +97,7 @@ function boundaryHtml(fid: string, plId: string, fallbackText: string) {
   return (
     `<solid-frame data-fid="${fid}" style="display:contents">` +
     "<h1>Page</h1>" +
-    `<template id="pl-${plId}"></template><span>${fallbackText}</span><!--pl-${plId}-->` +
+    `<!--?start name="${plId}"--><span>${fallbackText}</span><!--?end name="${plId}"-->` +
     "</solid-frame>"
   );
 }
@@ -193,7 +179,7 @@ describe("deferred fragments inside an adopted region (#2978)", () => {
     // downstream of `fr.pending()` (slot classification, boundary waiters)
     // waits forever on a delivery that already happened.
     expect((window as any)._$HY.fr.pending()).toBe(false);
-    expect(document.getElementById("pl-11")).toBe(null);
+    expect(document.body.innerHTML).not.toContain('?start name="11"');
     expect(document.getElementById("11")).toBe(null);
 
     dispose();
@@ -215,7 +201,7 @@ describe("deferred fragments inside an adopted region (#2978)", () => {
     declareFragment("22");
     deliverFragment(
       "21",
-      '<div>outer-content<template id="pl-22"></template><span>inner-fallback</span><!--pl-22--></div>'
+      '<div>outer-content<!--?start name="22"--><span>inner-fallback</span><!--?end name="22"--></div>'
     );
     flush();
     await settle();

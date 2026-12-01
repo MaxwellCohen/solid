@@ -1352,12 +1352,10 @@ function adoptBoundary(
   const reportRegionFragments = (root: ParentNode) => {
     const hy = (globalThis as any)._$HY;
     if (!hy || !hy.r) return;
-    const ids = [...root.querySelectorAll('template[id^="pl-"]')].map(tpl => tpl.id.slice(3));
     // A document stream's placeholders are ranges, listed by id (`$dpm`).
     const listed = (globalThis as any).$dpm;
-    for (const fragId in listed) if (root.contains(listed[fragId])) ids.push(fragId);
-    ids.forEach(fragId => {
-      if (reportedFragments.has(fragId)) return;
+    for (const fragId in listed) {
+      if (!root.contains(listed[fragId]) || reportedFragments.has(fragId)) continue;
       reportedFragments.add(fragId);
       const ref = hy.r[fragId + "_fr"];
       ref &&
@@ -1369,7 +1367,7 @@ function adoptBoundary(
             error
           )
         );
-    });
+    }
   };
   const drainRecords = () => {
     const hy = (globalThis as any)._$HY;
