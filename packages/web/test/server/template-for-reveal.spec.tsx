@@ -9,6 +9,7 @@
 // marker is replaced by the template's content). The timeline of visible
 // states is what each Reveal order promises.
 import { describe, expect, test } from "vitest";
+// @ts-expect-error jsdom ships no types; used only to parse the rendered document
 import { JSDOM } from "jsdom";
 import { renderToStream, Loading, Reveal } from "@solidjs/web";
 import { createMemo } from "solid-js";
