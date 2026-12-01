@@ -758,10 +758,11 @@ function ssrLoadingBoundary(
   const fallbackOwner = createOwner({ id });
   // The placeholder wrapper around a streaming fallback (see `plainFallback`).
   // With `templateFor` the scaffold is a declarative-patching range, which
-  // a supporting browser patches with scripts off. The `pl-*` template
-  // stays: the client looks the placeholder up by id.
+  // a supporting browser patches with scripts off, and `<!--pl-X-->` follows
+  // its `<?end>`: with scripts on the runtime drops the range markers, which
+  // leaves the plain scaffold, `pl-*` template to `<!--pl-X-->`.
   const open = `${ctx.templateFor ? `<?start name="${id}">` : ""}<template id="pl-${id}">`;
-  const close = ctx.templateFor ? "<?end>" : `<!--pl-${id}-->`;
+  const close = `${ctx.templateFor ? "<?end>" : ""}<!--pl-${id}-->`;
   const tpl = collapseFallback ? [open, "</template>" + close] : [open + "</template>", close];
   const fallbackResult = runWithOwner(fallbackOwner, () => {
     if (!ctx.async || finalAtDiscovery) return fallback();

@@ -369,7 +369,7 @@ describe("a boundary that cannot claim yet holds its place", () => {
   // A marker the parser left as a processing instruction (hydration ran
   // ahead of the runtime's disarm pass) is listed as its comment, and what
   // follows it in the span is listed too.
-  test("beside: a processing instruction inside the span", () =>
+  test("beside: a range marker inside the span is gone before anything claims", () =>
     withPage("beside", async page => {
       const { shell } = recording("beside");
       const [markup, ...scripts] = steps(page.container, shell, true);
@@ -380,10 +380,8 @@ describe("a boundary that cannot claim yet holds its place", () => {
       page.start();
       await settle();
       const list = Object.values(page.hy.hs ?? {}).find((l: any) => l.includes(a)) as Node[];
-      expect(list.map(n => (n.nodeType === 8 ? n.nodeValue : (n as Element).id))).toEqual([
-        "?end",
-        "a"
-      ]);
+      expect(list.filter(n => n.isConnected)).toEqual([a]);
+      expect(document.createTreeWalker(page.container, 64).nextNode()).toBe(null);
       page.land();
       await settle();
       expect(page.container.querySelector("#a")).toBe(a);

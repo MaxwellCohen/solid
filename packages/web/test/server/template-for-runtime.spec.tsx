@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // The inline `$df` runtime over `templateFor` ranges. With scripts on it owns
-// every swap: `$dpi` turns the markers a native parser would patch
-// (processing instructions) into comments, and `$dfr` swaps the range itself
-// — already comments where the parser has no processing instructions.
+// every swap: `$dpi` removes the markers a native parser would patch
+// (processing instructions, or the comments a parser without them reads),
+// and `$dfr` swaps the plain scaffold that leaves, `pl-*` template to
+// `<!--pl-X-->`.
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -25,9 +26,9 @@ describe("$df with templateFor ranges", () => {
     document.body.innerHTML = "";
   });
 
-  test("no native support: the comment range is swapped out with its scaffold", () => {
+  test("no native support: the marker comments go and the scaffold swaps", () => {
     document.body.innerHTML =
-      '<p>a</p><!--?start name="X"--><template id="pl-X"></template><i>wait</i><!--?end--><p>z</p>' +
+      '<p>a</p><!--?start name="X"--><template id="pl-X"></template><i>wait</i><!--?end--><!--pl-X--><p>z</p>' +
       '<template id="X" for="X"><b>done</b></template>';
     const fe = boot();
     (globalThis as any).$df("X");
@@ -39,9 +40,9 @@ describe("$df with templateFor ranges", () => {
 
   test("a nested swap keeps every node list that held its range current", () => {
     document.body.innerHTML =
-      '<!--?start name="O"--><template id="pl-O"></template><i>o</i><!--?end-->' +
+      '<!--?start name="O"--><template id="pl-O"></template><i>o</i><!--?end--><!--pl-O-->' +
       '<template id="O" for="O"><b>outer</b><!--?start name="I"--><template id="pl-I"></template>' +
-      "<i>wait</i><!--?end--><u>tail</u></template>" +
+      "<i>wait</i><!--?end--><!--pl-I--><u>tail</u></template>" +
       '<template id="I" for="I"><b>inner</b></template>';
     boot();
     const hy = (globalThis as any)._$HY;
@@ -57,7 +58,7 @@ describe("$df with templateFor ranges", () => {
 
   test("a rejected fragment's record lists the server's outcome", () => {
     document.body.innerHTML =
-      '<!--?start name="X"--><template id="pl-X"></template><i>wait</i><!--?end-->' +
+      '<!--?start name="X"--><template id="pl-X"></template><i>wait</i><!--?end--><!--pl-X-->' +
       '<template id="X" for="X" e><p>failed</p></template>';
     boot();
     (globalThis as any).$df("X");
@@ -68,8 +69,8 @@ describe("$df with templateFor ranges", () => {
   test("a range nested in the fallback does not close the outer one", () => {
     document.body.innerHTML =
       '<!--?start name="A"--><template id="pl-A"></template><i>a</i>' +
-      '<!--?start name="B"--><template id="pl-B"></template><i>b</i><!--?end-->' +
-      "<u>tail</u><!--?end--><p>z</p>" +
+      '<!--?start name="B"--><template id="pl-B"></template><i>b</i><!--?end--><!--pl-B-->' +
+      "<u>tail</u><!--?end--><!--pl-A--><p>z</p>" +
       '<template id="A" for="A"><b>done</b></template>';
     boot();
     (globalThis as any).$df("A");
@@ -96,15 +97,15 @@ describe("$df with templateFor ranges", () => {
     return out;
   }
 
-  test("native markers: loading the runtime blanks the start, $df swaps the range", () => {
+  test("native markers: loading the runtime drops them, $df swaps the scaffold", () => {
     document.body.innerHTML =
-      '<p>a</p><!--?start name="X"--><template id="pl-X"></template><i>wait</i><!--?end--><p>z</p>' +
+      '<p>a</p><!--?start name="X"--><template id="pl-X"></template><i>wait</i><!--?end--><!--pl-X--><p>z</p>' +
       '<template id="X" for="X"><b>done</b></template>';
     const start = native(document.body).X;
     const fe = boot();
-    // a comment now: a `<template for="X">` parsed from here on has no target
+    // gone: a `<template for="X">` parsed from here on has no target
     expect(start.isConnected).toBe(false);
-    expect(document.body.innerHTML).toContain('<!--?start--><template id="pl-X">');
+    expect(document.body.innerHTML).toContain('<p>a</p><template id="pl-X"></template><i>wait</i><!--pl-X-->');
     (globalThis as any).$df("X");
     expect(document.body.innerHTML).toBe("<p>a</p><b>done</b><p>z</p>");
     expect(fe).toHaveBeenCalledWith("X", document.body);
@@ -112,10 +113,10 @@ describe("$df with templateFor ranges", () => {
     expect([...(globalThis as any)._$HY.v.X]).toEqual([document.querySelector("b")]);
   });
 
-  test("a nested range is blanked before its content joins the document", () => {
+  test("a nested range's markers go before its content joins the document", () => {
     document.body.innerHTML =
-      '<!--?start name="A"--><template id="pl-A"></template><i>wait</i><!--?end-->' +
-      '<template id="A" for="A"><section><!--?start name="B"--><template id="pl-B"></template><i>inner</i><!--?end--></section></template>';
+      '<!--?start name="A"--><template id="pl-A"></template><i>wait</i><!--?end--><!--pl-A-->' +
+      '<template id="A" for="A"><section><!--?start name="B"--><template id="pl-B"></template><i>inner</i><!--?end--><!--pl-B--></section></template>';
     const inner = native(document.body).B;
     boot();
     // inert template content is not the document's: still a named marker
@@ -124,29 +125,28 @@ describe("$df with templateFor ranges", () => {
     (globalThis as any)._$HY.fe = () =>
       (piInserted = !!document.createTreeWalker(document.body, 64).nextNode());
     (globalThis as any).$df("A");
-    // converted before the payload joined the document, never inserted as one
+    // dropped before the payload joined the document, never inserted
     expect(piInserted).toBe(false);
     expect(inner.parentNode).toBe(null);
     expect(document.querySelector("section")!.innerHTML).toBe(
-      '<!--?start--><template id="pl-B"></template><i>inner</i><!--?end-->'
+      '<template id="pl-B"></template><i>inner</i><!--pl-B-->'
     );
   });
 
-  test("a collapsed fallback materializes inside its range, nested ranges blanked", () => {
+  test("a collapsed fallback materializes before its closer, nested markers dropped", () => {
     document.body.innerHTML =
-      '<!--?start name="C"--><template id="pl-C"><section><!--?start name="D"--><template id="pl-D"></template><i>inner</i><!--?end--></section></template><!--?end-->';
+      '<!--?start name="C"--><template id="pl-C"><section><!--?start name="D"--><template id="pl-D"></template><i>inner</i><!--?end--><!--pl-D--></section></template><!--?end--><!--pl-C-->';
     native(document.body);
     boot();
     (globalThis as any).$dfl("C");
     const section = document.querySelector("section")!;
-    expect(section.nextSibling!.nodeValue).toBe("?end");
-    expect(section.firstChild!.nodeType).toBe(8);
-    expect(section.firstChild!.nodeValue).toBe("?start");
+    expect(section.nextSibling!.nodeValue).toBe("pl-C");
+    expect(section.innerHTML).toBe('<template id="pl-D"></template><i>inner</i><!--pl-D-->');
   });
 
   test("a shown fallback drops the patch that shows it with scripts off", () => {
     document.body.innerHTML =
-      '<!--?start name="C"--><template id="pl-C"><i>wait</i></template><!--?end-->' +
+      '<!--?start name="C"--><template id="pl-C"><i>wait</i></template><!--?end--><!--pl-C-->' +
       '<template for="C"><!--?start name="C"--><i>wait</i><!--?end--></template>' +
       '<template id="C" for="C"><b>done</b></template>';
     boot();
@@ -158,7 +158,7 @@ describe("$df with templateFor ranges", () => {
 
   test("a shown fallback calls the client's hook for its id", () => {
     document.body.innerHTML =
-      '<!--?start name="C"--><template id="pl-C"><i>wait</i></template><!--?end-->';
+      '<!--?start name="C"--><template id="pl-C"><i>wait</i></template><!--?end--><!--pl-C-->';
     boot();
     const shown = vi.fn(() => expect(document.querySelector("body > i")).not.toBe(null));
     (globalThis as any)._$HY.fl = { C: shown };

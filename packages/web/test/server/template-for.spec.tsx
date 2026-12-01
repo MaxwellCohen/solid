@@ -49,11 +49,10 @@ const Slow = () => {
 describe("templateFor", () => {
   test("range placeholder, native template, $df fallback", async () => {
     const html = await render(App);
-    // the range closes at `<?end>`: no `<!--pl-X-->` comment beside it
+    // the range, then the plain scaffold's closer
     expect(html).toMatch(
-      /<\?start name="([^"]+)"><template id="pl-\1"><\/template><i[^>]*>wait<\/i><\?end>/
+      /<\?start name="([^"]+)"><template id="pl-\1"><\/template><i[^>]*>wait<\/i><\?end><!--pl-\1-->/
     );
-    expect(html).not.toContain("<!--pl-");
     expect(html).toMatch(/<template id="([^"]+)" for="\1"><b[^>]*>done<\/b><\/template>/);
     expect(html).toContain("$df(");
   });

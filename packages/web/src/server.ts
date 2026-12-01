@@ -28,8 +28,7 @@ import {
   ssrScope as scope,
   ssrSanitizeError,
   reportServerError,
-  beginEdgesRender,
-  rangeClose
+  beginEdgesRender
 } from "solid-js/internal";
 import type { Owner } from "solid-js";
 import type { ServerErrorSite } from "solid-js/internal";
@@ -1763,16 +1762,16 @@ function isAttrName(prop: string): boolean {
 // - Declarative patching (`templateFor`): the scaffold sits in a
 //   `<?start name>`…`<?end>` range and a fragment ships as `<template for>`,
 //   so with scripts off a supporting browser patches the range as it parses.
-//   With scripts on this runtime owns every swap: $dpi(root) replaces the
-//   processing instructions under `root` with comments (`<!--?start-->`,
-//   `<!--?end-->`), which are not patch targets, so a `for` template waits
-//   for $dfr like any other. It runs over the document when this script
-//   loads and over each payload before it is inserted. (Chromium inserts a
-//   processing instruction far slower than a comment: 500 nested reveals
-//   took 210 ms of swaps against 9 ms.)
-//   $dfm(node, kind) matches a marker in either shape; $dfx(placeholder, id)
-//   finds where a range closes: its `<!--pl-X-->` (frame streams) or the
-//   `<?end>` that balances its `<?start>`.
+//   With scripts on this runtime owns every swap: $dpi(root) removes the
+//   range markers under `root` (processing instructions, or the comments a
+//   parser without declarative patching reads them as), so a `for` template
+//   has no range to patch and waits for $dfr like any other. It runs over
+//   the document when this script loads and over each payload before it is
+//   inserted. What it leaves is the plain scaffold, `pl-*` template to the
+//   `<!--pl-X-->` that follows each `<?end>`, which $dfr and $dfl swap as
+//   without `templateFor`. (Chromium inserts a processing instruction far
+//   slower than a comment: 500 nested reveals took 210 ms of swaps against
+//   9 ms.)
 //   A fragment the browser patched natively all the same (template and
 //   placeholder both gone, no reveal on record) is recorded as revealed.
 // - $dfl(id): materialize fallback from `pl-*` template content without resolving.
@@ -1813,7 +1812,7 @@ function isAttrName(prop: string): boolean {
 //   `<math>` markup never sends it, and `$dfr` takes the content as parsed.
 // - $dfg(id): group-style gate check; reveals a waiting group once all style counts hit zero.
 // - $dfj(ids): reveal a group in registration order, waiting if any member still has pending styles.
-const REPLACE_SCRIPT = `function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfm(n,k){return n&&(7==n.nodeType?n.target==k:8==n.nodeType&&!n.nodeValue.indexOf("?"+k))}function $dfx(o,e,d){for(d=0;o=o.nextSibling;)if(8==o.nodeType&&o.nodeValue=="pl-"+e||($dfm(o,"start")?!++d:$dfm(o,"end")&&!d--))break;return o}function $dpi(r,t,w,a){for(w=document.createTreeWalker(r,64),a=[];t=w.nextNode();)/^(start|end)$/.test(t.target)&&a.push(t);for(t of a)t.replaceWith(document.createComment("?"+t.target))}function $dfa(e,t,h){_$HY.fe(e,t),(h=_$HY.hp)&&h[e]&&($dh(h[e]),delete h[e]),$dfd()}function $dfr(e,n,o,t,p,c,a,N){if(!(n=document.getElementById(e)))return!document.getElementById("pl-"+e)&&!(_$HY.v&&_$HY.v[e])&&((_$HY.v=_$HY.v||{})[e]=1,$dfa(e),1)||0;if(!(o=document.getElementById("pl-"+e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;p=o.previousSibling;a=$dfm(p,"start")?p:o;for(c=$dfx(o,e);o!=c;)t=o.nextSibling,o.remove(),o=t;a==p&&p.remove();t=o.parentNode,c=self.$dfn?$dfn(t,n):n.content,$dpi(c),N=[...c.childNodes],self.$dfz&&$dfz(a,o,N),(_$HY.v=_$HY.v||{})[e]=N,o.replaceWith(c),n.remove(),$dfa(e,t);return 1}function $dfl(e,o,n,t){if(!(o=document.getElementById("pl-"+e)))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;if(o._$fl)return 1;if(n=$dfx(o,e)){o.parentNode&&((t=document.createDocumentFragment()).append(...(o.content||o).cloneNode(!0).childNodes),$dpi(t),self.$dfz&&$dfz(n,n,[...t.childNodes,n]),o.parentNode.insertBefore(t,n)),o._$fl=1,(t=document.querySelector('template[for="'+e+'"]:not([id])'))&&t.remove(),(t=_$HY.fl)&&t[e]&&t[e](),$dfd();return 1}return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}$dpi(document)`;
+const REPLACE_SCRIPT = `function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfa(e,t,h){_$HY.fe(e,t),(h=_$HY.hp)&&h[e]&&($dh(h[e]),delete h[e]),$dfd()}function $dpi(r,t,w,a){for(w=document.createTreeWalker(r,192),a=[];t=w.nextNode();)(7==t.nodeType?/^(start|end)$/.test(t.target):/^[?](start |end$)/.test(t.data))&&a.push(t);for(t of a)t.remove()}function $dfr(e,n,o,t,a,c,N){if(!(n=document.getElementById(e)))return!document.getElementById("pl-"+e)&&!(_$HY.v&&_$HY.v[e])&&((_$HY.v=_$HY.v||{})[e]=1,$dfa(e),1)||0;if(!(o=document.getElementById("pl-"+e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;for(a=o;o&&(8!==o.nodeType||o.nodeValue!=="pl-"+e);)t=o.nextSibling,o.remove(),o=t;t=o.parentNode,c=self.$dfn?$dfn(t,n):n.content,$dpi(c),N=[...c.childNodes],self.$dfz&&$dfz(a,o,N),(_$HY.v=_$HY.v||{})[e]=N,o.replaceWith(c),n.remove(),$dfa(e,t);return 1}function $dfl(e,o,n,t){if(!(o=document.getElementById("pl-"+e)))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;if(o._$fl)return 1;for(n=o.nextSibling;n;n=n.nextSibling)if(8==n.nodeType&&n.nodeValue=="pl-"+e)return o.parentNode&&((t=document.createDocumentFragment()).append(...(o.content||o).cloneNode(!0).childNodes),$dpi(t),self.$dfz&&$dfz(n,n,[...t.childNodes,n]),o.parentNode.insertBefore(t,n)),o._$fl=1,(t=document.querySelector('template[for="'+e+'"]:not([id])'))&&t.remove(),(t=_$HY.fl)&&t[e]&&t[e](),$dfd(),1;return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}$dpi(document)`;
 // $dfn, written once the page has sent `<svg` or `<math` markup.
 const FOREIGN_SCRIPT = `function $dfn(t,n,c,f,a){if(/xhtml$/.test(t.namespaceURI)||/^(foreignObject|desc|title|annotation-xml|mi|mo|mn|ms|mtext)$/.test(t.localName))return n.content;for(f of n.content.querySelectorAll("img")){c=document.createElement("image");for(a of f.attributes)c.setAttribute(a.name,a.value);f.replaceWith(c)}c=document.createElementNS(t.namespaceURI,t.localName);try{c.innerHTML=n.innerHTML}catch(a){return n.content}f=document.createDocumentFragment();f.append(...c.childNodes);return f}`;
 // $dfz, written once a later swap can change a node list: a fragment with a
@@ -6668,16 +6667,12 @@ function replacePlaceholder(html, key, value) {
   const marker = `<template id="pl-${key}">`;
   const first = html.indexOf(marker);
   if (first === -1) return html;
-  const at = first + marker.length;
-  // A `templateFor` scaffold is a patching range: it closes at the `<?end>`
-  // that balances its `<?start>`, past any range nested in the fallback.
-  const start = `<?start name="${key}">`;
-  if (html.startsWith(start, first - start.length)) {
-    const end = rangeClose(html, at);
-    return end === -1 ? html : html.slice(0, first - start.length) + value + html.slice(end + 6);
-  }
   const close = `<!--pl-${key}-->`;
-  return html.slice(0, first) + value + html.slice(html.indexOf(close, at) + close.length);
+  const last = html.indexOf(close, first + marker.length);
+  // A `templateFor` scaffold goes with its range's `<?start>`.
+  const start = `<?start name="${key}">`;
+  const from = html.startsWith(start, first - start.length) ? first - start.length : first;
+  return html.slice(0, from) + value + html.slice(last + close.length);
 }
 
 function classListToObject(classList) {

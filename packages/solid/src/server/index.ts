@@ -170,8 +170,7 @@ export {
   getProjectionTrace,
   shareAsyncIterable,
   ssrSanitizeError,
-  reportServerError,
-  rangeClose
+  reportServerError
 } from "./signals.js";
 export type { ServerErrorSite, ServerErrorHook } from "./signals.js";
 /** @internal Dependency edges (the frames server installs them). */

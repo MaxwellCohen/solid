@@ -2596,19 +2596,10 @@ export function hydrate(code, element, options = {}) {
   sharedConfig.has = id => id in globalThis._$HY.r;
   sharedConfig.gather = root => gatherHydratable(element, root);
   sharedConfig.loadModuleAssets = loadModuleAssets;
-  // A marker is read as the comment the inline runtime makes of a processing
-  // instruction (`$dpi`): an owner would otherwise hold a node it removes.
-  const own = node => {
-    if (node && node.nodeType === 7)
-      node.replaceWith((node = document.createComment("?" + node.target)));
-    return node;
-  };
-  const marker = node => (node && node.nodeType === 8 ? node.nodeValue : "");
   const rangeEnd = (tpl, id) => {
-    for (let node = tpl, depth = 0, m; (node = own(node.nextSibling)); ) {
-      if ((m = marker(node)) === "pl-" + id || (m === "?end" && !depth--)) return node;
-      if (m.startsWith("?start")) depth++;
-    }
+    let node = tpl;
+    while ((node = node.nextSibling) && !(node.nodeType === 8 && node.nodeValue === "pl-" + id));
+    return node;
   };
   // The list itself: the runtime keeps it current through later swaps
   // (`$dfz`). Claims drop the text separators.
@@ -2621,12 +2612,16 @@ export function hydrate(code, element, options = {}) {
     return nodes;
   };
   // The markers come out before anything claims, so positions are the
-  // server's. An element with no key is never claimed (`<NoHydration>`): it
-  // stays untracked, as it would without a wait.
+  // server's: these spans, and the `templateFor` range markers the inline
+  // runtime also drops (`$dpi`), here in case it has not run yet. An element
+  // with no key is never claimed (`<NoHydration>`): it stays untracked, as it
+  // would without a wait.
   const spans = roots => {
     const open = {},
       done = [],
       visit = n => {
+        if (n.nodeType === 7 ? /^(start|end)$/.test(n.target) : /^\?(start |end$)/.test(n.nodeValue))
+          return done.push(n);
         const m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
         let c = m && open[m[2]],
           l;
@@ -2637,12 +2632,12 @@ export function hydrate(code, element, options = {}) {
           (hy.hs ||= {})[m[2]] = l = [];
           while ((c = c.nextSibling) && c !== n)
             (c.nodeType !== 1 || c.hasAttribute("_hk") || /^pl-/.test(c.id)) &&
-              l.push((c = own(c)));
+              l.push(c);
         }
       };
     for (const r of roots)
       if (r.nodeType === 8) visit(r);
-      else for (let w = document.createTreeWalker(r, 128), n; (n = w.nextNode()); ) visit(n);
+      else for (let w = document.createTreeWalker(r, 192), n; (n = w.nextNode()); ) visit(n);
     done.forEach(n => n.remove());
   };
   spans([element]);
@@ -2657,26 +2652,17 @@ export function hydrate(code, element, options = {}) {
   }
   sharedConfig.fragmentRange = id => {
     const tpl = document.getElementById("pl-" + id);
-    if (tpl) {
-      const start = own(tpl.previousSibling);
-      return [
-        marker(start).startsWith("?start") ? [start, tpl] : tpl,
-        rangeEnd(tpl, id),
-        !tpl._$fl && !!(tpl.content || tpl).firstChild
-      ];
-    }
+    if (tpl) return [tpl, rangeEnd(tpl, id), !tpl._$fl && !!(tpl.content || tpl).firstChild];
   };
   sharedConfig.cleanupFragment = id => {
     const tpl = document.getElementById("pl-" + id);
     if (tpl) {
-      const start = own(tpl.previousSibling),
-        end = rangeEnd(tpl, id);
+      const end = rangeEnd(tpl, id);
       for (let node = tpl.nextSibling, next; node; node = next) {
         next = node.nextSibling;
         node.remove();
         if (node === end) break;
       }
-      marker(start).startsWith("?start") && start.remove();
       tpl.remove();
     }
   };
