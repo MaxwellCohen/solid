@@ -1955,7 +1955,9 @@ describe("SSR Streaming — the runtime's optional parts", () => {
     ));
     expect(html.split("function $dfn(").length).toBe(2);
     // in the script that runs the first swap
-    const first = html.match(/<script>(?:(?!<\/script>)[\s\S])*\$df\("(?:(?!<\/script>)[\s\S])*<\/script>/)![0];
+    const first = html.match(
+      /<script>(?:(?!<\/script>)[\s\S])*\$df\("(?:(?!<\/script>)[\s\S])*<\/script>/
+    )![0];
     expect(first).toContain("function $dfn(");
   });
 

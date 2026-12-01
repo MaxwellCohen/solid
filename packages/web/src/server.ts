@@ -3208,13 +3208,12 @@ export function renderToStream(code, options = {}) {
   let lists = 0;
   const see = (html, fragment) => {
     foreign ||= /<(svg|math)\b/i.test(html) ? 1 : 0;
-    lists ||=
-      html.includes('<template id="pl-') && (fragment || html.includes("<!--ph-")) ? 1 : 0;
+    lists ||= html.includes('<template id="pl-') && (fragment || html.includes("<!--ph-")) ? 1 : 0;
   };
   const extras = () => {
     let s = "";
-    if (foreign === 1) (foreign = 2), (s += ";" + FOREIGN_SCRIPT);
-    if (lists === 1) (lists = 2), (s += ";" + LISTS_SCRIPT);
+    if (foreign === 1) ((foreign = 2), (s += ";" + FOREIGN_SCRIPT));
+    if (lists === 1) ((lists = 2), (s += ";" + LISTS_SCRIPT));
     return s;
   };
   const emitTask = task => {
