@@ -84,6 +84,23 @@ test("a failed preload takes the keyless markup with the rest", async () => {
   }
 });
 
+test("a span of keyless markup alone outlasts another boundary's fresh render", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    let reject!: (e: Error) => void;
+    start(new Promise<void>((_, r) => (reject = r)));
+    const hy = (globalThis as any)._$HY;
+    const aside = document.createElement("aside");
+    container!.append(aside);
+    hy.hs.other = Object.assign([], { x: [aside] });
+    reject(new Error("chunk 404"));
+    await settle();
+    expect(hy.hs.other.x).toEqual([aside]);
+  } finally {
+    error.mockRestore();
+  }
+});
+
 test("a module that lands leaves the keyless markup in place", async () => {
   let land!: () => void;
   start(

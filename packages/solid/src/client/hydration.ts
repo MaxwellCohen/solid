@@ -2432,7 +2432,7 @@ function resumeBoundaryHydration(
   if (!shouldHydrate)
     for (const m of [hy?.v, hy?.hs])
       for (const k in m)
-        m[k].some?.((n: Node) => n.isConnected) === false &&
+        m[k].concat?.(m[k].x || []).some((n: Node) => n.isConnected) === false &&
           (m === hy.v ? (m[k] = 1) : delete m[k]);
   checkHydrationComplete();
 }

@@ -2618,7 +2618,7 @@ export function hydrate(code, element, options = {}) {
         let c = n.nextSibling,
           l;
         if (/^\?(start|end)( |$)/.test(n.target ? "?" + n.target : n.nodeValue))
-          return c && /^pl-/.test(c.id || c.nodeValue) && done.push(n);
+          return c && /^pl-/.test(c.id || (c.nodeType === 8 && c.nodeValue)) && done.push(n);
         const m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
         c = m && open[m[2]];
         if (!m) return;

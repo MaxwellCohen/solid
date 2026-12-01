@@ -238,6 +238,9 @@ describe("templateFor: <Reveal> patched natively with scripts off", () => {
       ))
     ).join("");
     const patch = html.match(/<template for="(\d+)">/)!;
-    expect(html.indexOf(`$dflj(["${patch[1]}"])`, patch.index)).toBeGreaterThan(patch.index!);
+    const again = html.indexOf(`$dflj(["${patch[1]}"])`, patch.index);
+    expect(again).toBeGreaterThan(patch.index!);
+    // with the shell, not with the slot's content
+    expect(again).toBeLessThan(html.indexOf(`<template id="${patch[1]}"`));
   });
 });

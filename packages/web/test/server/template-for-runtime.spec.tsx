@@ -196,6 +196,22 @@ describe("$df with templateFor ranges", () => {
     expect(document.body.innerHTML).toBe("<p>a</p>");
   });
 
+  test("a fallback shown ahead of the marker pass takes its range's `<?end>` with it", () => {
+    document.body.innerHTML =
+      '<!--?start name="C"--><template id="pl-C"><i>wait</i></template><!--?end--><!--pl-C-->';
+    (globalThis as any)._$HY = { fe() {} };
+    new Function('$dflj(["C"]);' + SCRIPT)();
+    expect(document.body.innerHTML).toBe(
+      '<template id="pl-C"><i>wait</i></template><i>wait</i><!--pl-C-->'
+    );
+  });
+
+  test("text that reads like a closer does not make a comment a marker", () => {
+    document.body.innerHTML = "<p><!--?end-->pl-9 is a plan</p>";
+    boot();
+    expect(document.body.innerHTML).toBe("<p><!--?end-->pl-9 is a plan</p>");
+  });
+
   test("a shown fallback calls the client's hook for its id", () => {
     document.body.innerHTML =
       '<!--?start name="C"--><template id="pl-C"><i>wait</i></template><!--?end--><!--pl-C-->';
