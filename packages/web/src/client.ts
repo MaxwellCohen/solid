@@ -2598,8 +2598,9 @@ export function hydrate(code, element, options = {}) {
   sharedConfig.loadModuleAssets = loadModuleAssets;
   // The list itself: the runtime keeps it current through later swaps
   // (`$dfz`). Claims drop the text separators.
-  sharedConfig.holdPlace = (id, swapped) => {
-    const nodes = (hy.hs && hy.hs[id]) || (swapped && swapped.splice && swapped);
+  sharedConfig.holdPlace = id => {
+    let nodes = hy.v && hy.v[id];
+    nodes = (hy.hs && hy.hs[id]) || (nodes && nodes.splice && nodes);
     if (nodes)
       for (let i = nodes.length, n; i--; )
         ((n = nodes[i]).isConnected && n.nodeValue !== "!$") || nodes.splice(i, 1);

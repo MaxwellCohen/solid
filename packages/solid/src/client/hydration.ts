@@ -156,7 +156,7 @@ type SharedConfig = {
   boundaryScopes?: Map<string, { registry?: Map<string, object>; gather?: (key: string) => void }>;
   captureBoundaryScope?: (id: string) => void;
   cleanupFragment?: (id: string) => void;
-  holdPlace?: (id: string, swapped?: any) => any;
+  holdPlace?: (id: string) => any;
   fragmentRange?: (id: string) => [lead: any, end: any, parked: boolean] | undefined;
   loadModuleAssets?: (mapping: Record<string, string>) => Promise<void> | undefined;
   registry?: Map<string, object>;
@@ -2399,7 +2399,8 @@ function resumeBoundaryHydration(
   // Rendered fresh over the server markup this boundary held: its span list
   // is that markup as the document has it now (later swaps under it
   // included), where the slot's own record of it may be older.
-  if (!shouldHydrate) (globalThis as any)._$HY?.hs?.[id]?.forEach((n: ChildNode) => n.remove());
+  const hy = (globalThis as any)._$HY;
+  if (!shouldHydrate) hy?.hs?.[id]?.forEach((n: ChildNode) => n.remove());
   shouldHydrate
     ? // A late resume claims against the root this boundary registered under
       // (the captured `scope`), its subtree the snapshot and live scope for
@@ -2426,13 +2427,11 @@ function resumeBoundaryHydration(
   // A fresh render takes out server markup whose boundaries never hydrate
   // to drop their lists (those under this one): any list left with no node
   // in the document only keeps nodes alive.
-  if (!shouldHydrate) {
-    const hy = (globalThis as any)._$HY;
+  if (!shouldHydrate)
     for (const m of [hy?.v, hy?.hs])
       for (const k in m)
         m[k].some?.((n: Node) => n.isConnected) === false &&
           (m === hy.v ? (m[k] = 1) : delete m[k]);
-  }
   checkHydrationComplete();
 }
 
@@ -2950,7 +2949,7 @@ function hydratedCreateLoadingBoundary<T, U>(
   if (!sharedConfig.hydrating || noHydrationId()) return coreLoadingBoundary(fn, fallback, options);
 
   let settledSerializationResumeQueued = false;
-  const hold = (id: string) => sharedConfig.holdPlace?.(id, (globalThis as any)._$HY.v?.[id]);
+  const hold = (id: string) => sharedConfig.holdPlace?.(id);
   // A list keeps its nodes alive: it goes once the boundary claims, or with
   // the boundary.
   const drop = (id: string, hy = (globalThis as any)._$HY) => {
