@@ -2622,6 +2622,7 @@ export function renderToStream(code, options = {}) {
       see(value, true);
       const deferActivation = !!meta.revealGroup;
       const styles = meta.styles;
+      templated.add(key);
       // A rejected fragment's template is marked `e` (#4287).
       const tpl = `<template id="${key}"${meta.error ? " e" : ""}>${value}</template>`;
       for (let i = 0; i < styles.inline.length; i++) {
@@ -2712,7 +2713,10 @@ export function renderToStream(code, options = {}) {
       for (const key of keys) {
         const entry = unwritten.get(key);
         if (!entry) {
-          live.push(key);
+          // A boundary that never got a template (one in a fallback its
+          // slot's content replaced) has nothing to reveal; $dfr would read
+          // the missing template as a native patch and announce it.
+          if (templated.has(key) || !context.templateFor) live.push(key);
           continue;
         }
         if (entry.revealed) continue;
@@ -3108,6 +3112,8 @@ export function renderToStream(code, options = {}) {
   // reveal-grouped fragments awaiting their group, and anything nested in
   // content still held. Insertion order is stream order.
   const unwritten = new Map();
+  // Fragments whose content template went (or will go) into the stream.
+  const templated = new Set();
   // A collapsed slot's plain fallback markup, for the patch that shows it.
   const collapsedFallbacks = new Map();
   // Patches waiting on a fragment that has not settled yet (a collapsed

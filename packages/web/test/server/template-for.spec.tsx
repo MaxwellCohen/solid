@@ -189,6 +189,36 @@ describe("templateFor", () => {
     expect(html).not.toContain('$df("');
   });
 
+  test("a boundary in a collapsed fallback that never got a template is not activated", async () => {
+    const Settle = (p: { ms: number }) => {
+      const v = createMemo(() => delay(p.ms).then(() => "ok"));
+      return <b>{v()}</b>;
+    };
+    const html = await render(() => (
+      <Reveal collapsed>
+        <Loading fallback={<i>a</i>}>
+          <Settle ms={5} />
+        </Loading>
+        <Loading
+          fallback={
+            <p>
+              <Loading fallback={<i>inner</i>}>
+                <Settle ms={10} />
+              </Loading>
+            </p>
+          }
+        >
+          <Settle ms={20} />
+        </Loading>
+      </Reveal>
+    ));
+    const activated = [...html.matchAll(/\$dfj\(\[([^\]]*)\]\)/g)].flatMap(m =>
+      JSON.parse(`[${m[1]}]`)
+    );
+    for (const id of activated) expect(html).toContain(`<template id="${id}"`);
+    expect(activated.length).toBeGreaterThan(1);
+  });
+
   test("noScripts: the ranges and `for` templates ship without the runtime", async () => {
     const html = await render(App, { noScripts: true });
     expect(html).toMatch(/<template id="([^"]+)" for="\1"><b[^>]*>done<\/b><\/template>/);
