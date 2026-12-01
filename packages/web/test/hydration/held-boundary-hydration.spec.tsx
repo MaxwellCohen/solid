@@ -375,12 +375,15 @@ describe("a boundary that cannot claim yet holds its place", () => {
       const [markup, ...scripts] = steps(page.container, shell, true);
       markup();
       const a = page.container.querySelector("#a")!;
-      a.before(document.createProcessingInstruction("end", ""));
+      // (As the server writes it: `<!--pl-X-->` follows a range's `<?end>`.)
+      const closer = document.createComment("pl-z");
+      a.before(document.createProcessingInstruction("end", ""), closer);
       for (const run of scripts) run();
       page.start();
       await settle();
       const list = Object.values(page.hy.hs ?? {}).find((l: any) => l.includes(a)) as Node[];
-      expect(list.filter(n => n.isConnected)).toEqual([a]);
+      expect(list.filter(n => n.isConnected)).toEqual([closer, a]);
+      closer.remove();
       expect(document.createTreeWalker(page.container, 64).nextNode()).toBe(null);
       page.land();
       await settle();

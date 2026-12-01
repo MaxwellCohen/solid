@@ -105,7 +105,9 @@ describe("$df with templateFor ranges", () => {
     const fe = boot();
     // gone: a `<template for="X">` parsed from here on has no target
     expect(start.isConnected).toBe(false);
-    expect(document.body.innerHTML).toContain('<p>a</p><template id="pl-X"></template><i>wait</i><!--pl-X-->');
+    expect(document.body.innerHTML).toContain(
+      '<p>a</p><template id="pl-X"></template><i>wait</i><!--pl-X-->'
+    );
     (globalThis as any).$df("X");
     expect(document.body.innerHTML).toBe("<p>a</p><b>done</b><p>z</p>");
     expect(fe).toHaveBeenCalledWith("X", document.body);
@@ -154,6 +156,44 @@ describe("$df with templateFor ranges", () => {
     expect(document.querySelectorAll("i").length).toBe(1);
     // the content template (it has an id) stays for its swap
     expect([...document.querySelectorAll("template[for]")].map(t => t.id)).toEqual(["C"]);
+  });
+
+  test("a later call for a shown fallback drops a patch written since", () => {
+    document.body.innerHTML =
+      '<!--?start name="C"--><template id="pl-C"><i>wait</i></template><!--?end--><!--pl-C-->';
+    boot();
+    const shown = vi.fn();
+    (globalThis as any)._$HY.fl = { C: shown };
+    (globalThis as any).$dfl("C");
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<template for="C"><!--?start name="C"--><i>wait</i><!--?end--></template>'
+    );
+    (globalThis as any).$dfl("C");
+    expect(document.querySelector("template[for]")).toBe(null);
+    expect(document.querySelectorAll("i").length).toBe(1);
+    expect(shown).toHaveBeenCalledOnce();
+  });
+
+  test("a comment that is no scaffold's marker stays", () => {
+    document.body.innerHTML =
+      '<p>keep<!--?end-->this<!--?start name="q"--></p>' +
+      '<!--?start name="X"--><template id="pl-X"></template><i>wait</i><!--?end--><!--pl-X-->' +
+      '<template id="X" for="X"><b>done</b></template>';
+    boot();
+    (globalThis as any).$df("X");
+    expect(document.body.innerHTML).toBe(
+      '<p>keep<!--?end-->this<!--?start name="q"--></p><b>done</b>'
+    );
+  });
+
+  test("a swap ahead of the marker pass takes its range's `<?start>` with it", () => {
+    document.body.innerHTML =
+      '<template id="X" e></template><p>a</p>' +
+      '<!--?start name="X"--><template id="pl-X"></template><i>wait</i><!--?end--><!--pl-X-->';
+    (globalThis as any)._$HY = { fe() {} };
+    new Function('$df("X");' + SCRIPT)();
+    expect(document.body.innerHTML).toBe("<p>a</p>");
   });
 
   test("a shown fallback calls the client's hook for its id", () => {

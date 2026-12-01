@@ -2400,7 +2400,9 @@ function resumeBoundaryHydration(
   // is that markup as the document has it now (later swaps under it
   // included), where the slot's own record of it may be older.
   const hy = (globalThis as any)._$HY;
-  if (!shouldHydrate) hy?.hs?.[id]?.forEach((n: ChildNode) => n.remove());
+  // (`x`: the span's elements with no key, which no slot tracks.)
+  const span = !shouldHydrate && hy?.hs?.[id];
+  if (span) for (const n of [...span, ...(span.x || [])]) n.remove();
   shouldHydrate
     ? // A late resume claims against the root this boundary registered under
       // (the captured `scope`), its subtree the snapshot and live scope for

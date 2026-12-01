@@ -220,4 +220,24 @@ describe("templateFor: <Reveal> patched natively with scripts off", () => {
     expect(states).toContain("O A b…");
     expect(states[states.length - 1]).toBe("O A B C");
   });
+
+  // With scripts on, the same patch is written after the `$dflj` that shows
+  // its fallback: a second `$dflj` follows it and drops it.
+  test("collapsed in a boundary that settles with the shell: the patch is followed by its `$dflj`", async () => {
+    const html = (
+      await chunks(() => (
+        <Loading fallback={<i>outer… </i>}>
+          <Ready name="o" turns={6} />
+          <Reveal collapsed>
+            <Loading fallback={<i>a… </i>}>
+              <Ready name="a" />
+            </Loading>
+            <Slot name="b" ms={20} />
+          </Reveal>
+        </Loading>
+      ))
+    ).join("");
+    const patch = html.match(/<template for="(\d+)">/)!;
+    expect(html.indexOf(`$dflj(["${patch[1]}"])`, patch.index)).toBeGreaterThan(patch.index!);
+  });
 });

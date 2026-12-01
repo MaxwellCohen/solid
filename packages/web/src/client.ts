@@ -2610,23 +2610,27 @@ export function hydrate(code, element, options = {}) {
   // server's: these spans, and the `templateFor` range markers the inline
   // runtime also drops (`$dpi`), here in case it has not run yet. An element
   // with no key is never claimed (`<NoHydration>`): it stays untracked, as it
-  // would without a wait.
+  // would without a wait, and is listed apart (`x`) for a fresh render to take.
   const spans = roots => {
     const open = {},
       done = [],
       visit = n => {
-        if (/^\?(start|end)( |$)/.test(n.target ? "?" + n.target : n.nodeValue)) return done.push(n);
-        const m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
-        let c = m && open[m[2]],
+        let c = n.nextSibling,
           l;
+        if (/^\?(start|end)( |$)/.test(n.target ? "?" + n.target : n.nodeValue))
+          return c && /^pl-/.test(c.id || c.nodeValue) && done.push(n);
+        const m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
+        c = m && open[m[2]];
         if (!m) return;
         if (!m[1]) open[m[2]] = n;
         else if (c) {
           done.push(c, n);
           (hy.hs ||= {})[m[2]] = l = [];
           while ((c = c.nextSibling) && c !== n)
-            (c.nodeType !== 1 || c.hasAttribute("_hk") || /^pl-/.test(c.id)) &&
-              l.push(c);
+            (c.nodeType !== 1 || c.hasAttribute("_hk") || /^pl-/.test(c.id)
+              ? l
+              : (l.x ||= [])
+            ).push(c);
         }
       };
     for (const r of roots)

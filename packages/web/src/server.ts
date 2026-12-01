@@ -1764,12 +1764,15 @@ function isAttrName(prop: string): boolean {
 //   so with scripts off a supporting browser patches the range as it parses.
 //   With scripts on this runtime owns every swap: $dpi(root) removes the
 //   range markers under `root` (processing instructions, or the comments a
-//   parser without declarative patching reads them as), so a `for` template
+//   parser without declarative patching reads them as; only one a scaffold's
+//   `pl-*` template or `<!--pl-X-->` follows), so a `for` template
 //   has no range to patch and waits for $dfr like any other. It runs over
 //   the document when this script loads and over each payload before it is
 //   inserted. What it leaves is the plain scaffold, `pl-*` template to the
 //   `<!--pl-X-->` that follows each `<?end>`, which $dfr and $dfl swap as
-//   without `templateFor`. (Chromium inserts a processing instruction far
+//   without `templateFor` ($dfr takes a `<?start>` still ahead of its
+//   scaffold with it: a swap can run before the pass). (Chromium inserts a
+//   processing instruction far
 //   slower than a comment: 500 nested reveals took 210 ms of swaps against
 //   9 ms.)
 //   A fragment the browser patched natively all the same (template and
@@ -1778,9 +1781,10 @@ function isAttrName(prop: string): boolean {
 //   (in GATE_SCRIPT, with the `<Reveal>` group code that calls it).
 //   Marker misses queue in `_$HY.dlq`, same reasoning as $dfr. Inside
 //   <svg>/<math> the placeholder is a foreign element with no `content`:
-//   its children are the fallback. Drops the `templateFor` patch that shows
-//   the same fallback with scripts off, and calls `_$HY.fl[id]` when the
-//   client left one: it hydrates the fallback shown.
+//   its children are the fallback. Calls `_$HY.fl[id]` when the client left
+//   one (it hydrates the fallback shown) and drops the `templateFor` patch
+//   that shows the same fallback with scripts off, also on a later call for
+//   a fallback already shown.
 // - $dflj(ids): materialize fallback content for every id in the list.
 // - $dfa(id, parent): after a swap, announce it (`_$HY.fe`), apply its held
 //   head updates and drain the queues.
@@ -1813,7 +1817,7 @@ function isAttrName(prop: string): boolean {
 //   `<math>` markup never sends it, and `$dfr` takes the content as parsed.
 // - $dfg(id): group-style gate check; reveals a waiting group once all style counts hit zero.
 // - $dfj(ids): reveal a group in registration order, waiting if any member still has pending styles.
-const REPLACE_SCRIPT = `function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfa(e,t,h){_$HY.fe(e,t),(h=_$HY.hp)&&h[e]&&($dh(h[e]),delete h[e]),$dfd()}function $dpi(r,t,w,a){for(w=document.createTreeWalker(r,192),a=[];t=w.nextNode();)/^[?](start|end)( |$)/.test(t.target?"?"+t.target:t.data)&&a.push(t);for(t of a)t.remove()}function $dfr(e,n,o,t,a,c,N){if(!(n=document.getElementById(e)))return!document.getElementById("pl-"+e)&&!(_$HY.v&&_$HY.v[e])&&((_$HY.v=_$HY.v||{})[e]=1,$dfa(e),1)||0;if(!(o=document.getElementById("pl-"+e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;for(a=o;o&&(8!==o.nodeType||o.nodeValue!=="pl-"+e);)t=o.nextSibling,o.remove(),o=t;t=o.parentNode,c=self.$dfn?$dfn(t,n):n.content,$dpi(c),N=[...c.childNodes],self.$dfz&&$dfz(a,o,N),(_$HY.v=_$HY.v||{})[e]=N,o.replaceWith(c),n.remove(),$dfa(e,t);return 1}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}$dpi(document)`;
+const REPLACE_SCRIPT = `function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfa(e,t,h){_$HY.fe(e,t),(h=_$HY.hp)&&h[e]&&($dh(h[e]),delete h[e]),$dfd()}function $dpi(r,t,w,a,n){for(w=document.createTreeWalker(r,192),a=[];t=w.nextNode();)/^[?](start|end)( |$)/.test(t.target?"?"+t.target:t.data)&&(n=t.nextSibling)&&/^pl-/.test(n.id||n.data)&&a.push(t);for(t of a)t.remove()}function $dfr(e,n,o,t,a,c,N){if(!(n=document.getElementById(e)))return!document.getElementById("pl-"+e)&&!(_$HY.v&&_$HY.v[e])&&((_$HY.v=_$HY.v||{})[e]=1,$dfa(e),1)||0;if(!(o=document.getElementById("pl-"+e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;for(a=o,(t=o.previousSibling)&&t.nodeType>6&&/^[?]start( |$)/.test(t.target?"?"+t.target:t.data)&&t.remove();o&&(8!==o.nodeType||o.nodeValue!=="pl-"+e);)t=o.nextSibling,o.remove(),o=t;t=o.parentNode,c=self.$dfn?$dfn(t,n):n.content,$dpi(c),N=[...c.childNodes],self.$dfz&&$dfz(a,o,N),(_$HY.v=_$HY.v||{})[e]=N,o.replaceWith(c),n.remove(),$dfa(e,t);return 1}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}$dpi(document)`;
 // $dfn, written once the page has sent `<svg` or `<math` markup.
 const FOREIGN_SCRIPT = `function $dfn(t,n,c,f,a){if(/xhtml$/.test(t.namespaceURI)||/^(foreignObject|desc|title|annotation-xml|mi|mo|mn|ms|mtext)$/.test(t.localName))return n.content;for(f of n.content.querySelectorAll("img")){c=document.createElement("image");for(a of f.attributes)c.setAttribute(a.name,a.value);f.replaceWith(c)}c=document.createElementNS(t.namespaceURI,t.localName);try{c.innerHTML=n.innerHTML}catch(a){return n.content}f=document.createDocumentFragment();f.append(...c.childNodes);return f}`;
 // $dfz, written once a later swap can change a node list: a fragment with a
@@ -1822,7 +1826,7 @@ const LISTS_SCRIPT = `function $dfz(a,b,N,m,L,i,j){for(m of[_$HY.v,_$HY.hs])for(
 // The stylesheet and reveal-group gate, and collapsed fallbacks ($dfl): written
 // with the first task that needs it ($dfs, $dfj, $dflj), ahead of any gated
 // link.
-const GATE_SCRIPT = `function $dfl(e,o,n,t){if(!(o=document.getElementById("pl-"+e)))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;if(o._$fl)return 1;for(n=o.nextSibling;n;n=n.nextSibling)if(8==n.nodeType&&n.nodeValue=="pl-"+e)return o.parentNode&&((t=document.createDocumentFragment()).append(...(o.content||o).cloneNode(!0).childNodes),$dpi(t),self.$dfz&&$dfz(n,n,[...t.childNodes,n]),o.parentNode.insertBefore(t,n)),o._$fl=1,(t=document.querySelector('template[for="'+e+'"]:not([id])'))&&t.remove(),(t=_$HY.fl)&&t[e]&&t[e](),$dfd(),1;return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfs(e,c,d){(_$HY.sc=_$HY.sc||{})[e]=c,d&&((_$HY.sd=_$HY.sd||{})[e]=1)}function $dfg(e,g,i,k){if(!(g=_$HY.sg&&_$HY.sg[e]))return;for(i=0;i<g.length;i++)if(_$HY.sc&&_$HY.sc[g[i]]>0)return;for(i=0;i<g.length;i++)k=g[i],delete _$HY.sg[k],$df(k)}function $dfc(e){if(--_$HY.sc[e]<=0){delete _$HY.sc[e],_$HY.sg&&_$HY.sg[e]?$dfg(e):!(_$HY.sd&&_$HY.sd[e])&&$df(e);_$HY.sd&&delete _$HY.sd[e]}}function $dfj(e,i,n){for(i=0;i<e.length;i++)if(_$HY.sc&&_$HY.sc[e[i]]>0){for(n=0;n<e.length;n++)(_$HY.sg=_$HY.sg||{})[e[n]]=e;return}for(i=0;i<e.length;i++)$df(e[i])}function $dfe(e,t,k){(t=e.target)&&t.getAttribute&&!t._$dc&&(k=t.getAttribute("data-dfc"))&&(t._$dc=1,$dfc(k))}document.addEventListener("load",$dfe,!0);document.addEventListener("error",$dfe,!0)`;
+const GATE_SCRIPT = `function $dfl(e,o,n,t){if(!(o=document.getElementById("pl-"+e)))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;for(n=o.nextSibling;n;n=n.nextSibling)if(8==n.nodeType&&n.nodeValue=="pl-"+e)return o._$fl||(o.parentNode&&((t=document.createDocumentFragment()).append(...(o.content||o).cloneNode(!0).childNodes),$dpi(t),self.$dfz&&$dfz(n,n,[...t.childNodes,n]),o.parentNode.insertBefore(t,n)),o._$fl=1,(t=_$HY.fl)&&t[e]&&t[e]()),(t=document.querySelector('template[for="'+e+'"]:not([id])'))&&t.remove(),$dfd(),1;return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfs(e,c,d){(_$HY.sc=_$HY.sc||{})[e]=c,d&&((_$HY.sd=_$HY.sd||{})[e]=1)}function $dfg(e,g,i,k){if(!(g=_$HY.sg&&_$HY.sg[e]))return;for(i=0;i<g.length;i++)if(_$HY.sc&&_$HY.sc[g[i]]>0)return;for(i=0;i<g.length;i++)k=g[i],delete _$HY.sg[k],$df(k)}function $dfc(e){if(--_$HY.sc[e]<=0){delete _$HY.sc[e],_$HY.sg&&_$HY.sg[e]?$dfg(e):!(_$HY.sd&&_$HY.sd[e])&&$df(e);_$HY.sd&&delete _$HY.sd[e]}}function $dfj(e,i,n){for(i=0;i<e.length;i++)if(_$HY.sc&&_$HY.sc[e[i]]>0){for(n=0;n<e.length;n++)(_$HY.sg=_$HY.sg||{})[e[n]]=e;return}for(i=0;i<e.length;i++)$df(e[i])}function $dfe(e,t,k){(t=e.target)&&t.getAttribute&&!t._$dc&&(k=t.getAttribute("data-dfc"))&&(t._$dc=1,$dfc(k))}document.addEventListener("load",$dfe,!0);document.addEventListener("error",$dfe,!0)`;
 
 // Head patch runtime, emitted once alongside the first head-patch task:
 // - $dha(ops): apply patch ops to document.head — "t" sets the title (and
@@ -3859,7 +3863,11 @@ export function renderToStream(code, options = {}) {
     if (beforeShell) {
       const held = beforeShell;
       beforeShell = null;
+      const shown = held.deps.filter(e => e.slot && !inlined.has(e.slot)).map(e => e.slot);
       flushDeps(held);
+      // Their `$dflj` ran with the shell's tasks, ahead of these patches:
+      // run again, it drops them.
+      if (shown.length) emitGateTask(`$dflj(${JSON.stringify(shown)})`);
     }
     onCompleteShell &&
       onCompleteShell({
