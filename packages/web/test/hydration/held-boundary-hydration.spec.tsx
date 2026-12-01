@@ -366,25 +366,26 @@ describe("a boundary that cannot claim yet holds its place", () => {
     })
   );
 
-  // A marker the parser left as a processing instruction (hydration ran
-  // ahead of the runtime's disarm pass) is listed as its comment, and what
-  // follows it in the span is listed too.
-  test("beside: a range marker inside the span is gone before anything claims", () =>
+  // A range a native parser left in the span (processing instructions:
+  // hydration ran ahead of the runtime's pass) is listed with the span, and
+  // its start marker by id.
+  test("beside: a range inside the span is listed with it, its start by id", () =>
     withPage("beside", async page => {
       const { shell } = recording("beside");
       const [markup, ...scripts] = steps(page.container, shell, true);
       markup();
       const a = page.container.querySelector("#a")!;
-      // (As the server writes it: `<!--pl-X-->` follows a range's `<?end>`.)
-      const closer = document.createComment("pl-z");
-      a.before(document.createProcessingInstruction("end", ""), closer);
+      const start = document.createProcessingInstruction("start", 'name="z"');
+      const end = document.createProcessingInstruction("end", 'name="z"');
+      a.before(start, end);
       for (const run of scripts) run();
       page.start();
       await settle();
+      expect((globalThis as any).$dpm.z).toBe(start);
       const list = Object.values(page.hy.hs ?? {}).find((l: any) => l.includes(a)) as Node[];
-      expect(list.filter(n => n.isConnected)).toEqual([closer, a]);
-      closer.remove();
-      expect(document.createTreeWalker(page.container, 64).nextNode()).toBe(null);
+      expect(list.filter(n => n.isConnected)).toEqual([start, end, a]);
+      start.remove();
+      end.remove();
       page.land();
       await settle();
       expect(page.container.querySelector("#a")).toBe(a);

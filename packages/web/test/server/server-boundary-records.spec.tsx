@@ -111,9 +111,9 @@ function records(): Record[] {
   return seen;
 }
 
-/** The `<template id="pl-…">` placeholder ids in document order. */
+/** The `<?start name="…">` placeholder ids in document order. */
 const placeholderIds = (html: string) =>
-  [...html.matchAll(/<template id="pl-([^"]+)"/g)].map(m => m[1]);
+  [...html.matchAll(/<\?start name="([^"]+)"/g)].map(m => m[1]);
 
 /** An async read that answers `value` after `ms`. */
 function Slow(props: { ms: number; value: string }): JSX.Element {

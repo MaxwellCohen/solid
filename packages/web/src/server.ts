@@ -1736,7 +1736,7 @@ function isAttrName(prop: string): boolean {
 //   installed, else swap immediately via $dfr. The runtime installs `_$HY.f`
 //   before global hydration can complete, so an inline (pre-runtime) $df can
 //   never run after `_$HY.done` — the raw path needs no done check.
-// - $dfr(id): the raw swap — replace the `pl-*` marker range with the
+// - $dfr(id): the raw swap — replace the placeholder range with the
 //   template payload, record the reveal in the fragment ledger
 //   (`_$HY.v[id]` — with the `id_fr` declaration the serializer already
 //   writes, this makes "which declared fragments are still outstanding" a
@@ -1759,33 +1759,32 @@ function isAttrName(prop: string): boolean {
 //   gate writes the template ahead of its links. The runtime's policy calls
 //   back into $dfr for swaps it approves, so the DOM mechanics exist exactly
 //   once.
-// - Declarative patching (`templateFor`): the scaffold sits in a
-//   `<?start name>`…`<?end>` range and a fragment ships as `<template for>`,
-//   so with scripts off a supporting browser patches the range as it parses.
-//   With scripts on this runtime owns every swap: $dpi(root) removes the
-//   range markers under `root` (processing instructions, or the comments a
-//   parser without declarative patching reads them as; only one a scaffold's
-//   `pl-*` template or `<!--pl-X-->` follows), so a `for` template
-//   has no range to patch and waits for $dfr like any other. It runs over
-//   the document when this script loads and over each payload before it is
-//   inserted. What it leaves is the plain scaffold, `pl-*` template to the
-//   `<!--pl-X-->` that follows each `<?end>`, which $dfr and $dfl swap as
-//   without `templateFor` ($dfr takes a `<?start>` still ahead of its
-//   scaffold with it: a swap can run before the pass). (Chromium inserts a
-//   processing instruction far
-//   slower than a comment: 500 nested reveals took 210 ms of swaps against
-//   9 ms.)
+// - Declarative patching (`templateFor`): a placeholder is a range,
+//   `<?start name="X">`…fallback…`<?end name="X">`, and a fragment ships as
+//   `<template for>`, so with scripts off a supporting browser patches the
+//   range as it parses. A collapsed slot parks its fallback in a
+//   `<template p>` inside the range. A parser without declarative patching
+//   reads the markers as comments. With scripts on this runtime owns every
+//   swap: $dpi(root) lists each start marker under `root` by id in
+//   the global `$dpm` (a `var`, so a second copy of this script keeps the
+//   list) and, where it is a processing instruction, renames its
+//   `name` to `n`, so a `for` template has no range to patch and waits for
+//   $dfr like any other. It runs over the document when this script loads
+//   and over each payload before it is inserted. $dpl(id) is the
+//   placeholder's first node (the listed marker, or a `pl-*` template:
+//   frame markup and older documents), $dpe(node, id) says whether a node
+//   closes it (`<?end name="X">` or `<!--pl-X-->`), and $dm(node) is a
+//   marker's text whichever way it parsed.
 //   A fragment the browser patched natively all the same (template and
 //   placeholder both gone, no reveal on record) is recorded as revealed.
-// - $dfl(id): materialize fallback from `pl-*` template content without resolving
+// - $dfl(id): show a collapsed slot's parked fallback without resolving
 //   (in GATE_SCRIPT, with the `<Reveal>` group code that calls it).
 //   Marker misses queue in `_$HY.dlq`, same reasoning as $dfr. Inside
-//   <svg>/<math> the placeholder is a foreign element with no `content`:
-//   its children are the fallback. Calls `_$HY.fl[id]` when the client left
-//   one (it hydrates the fallback shown) and drops the `templateFor` patch
-//   that shows the same fallback with scripts off, also on a later call for
-//   a fallback already shown. Takes the `<?end>` ahead of the closer with
-//   it: it can run before the pass.
+//   <svg>/<math> the parking template is a foreign element with no
+//   `content`: its children are the fallback. Calls `_$HY.fl[id]` when the
+//   client left one (it hydrates the fallback shown) and drops the
+//   `templateFor` patch that shows the same fallback with scripts off, also
+//   on a later call for a fallback already shown.
 // - $dflj(ids): materialize fallback content for every id in the list.
 // - $dfa(id, parent): after a swap, announce it (`_$HY.fe`), apply its held
 //   head updates and drain the queues.
@@ -1818,7 +1817,7 @@ function isAttrName(prop: string): boolean {
 //   `<math>` markup never sends it, and `$dfr` takes the content as parsed.
 // - $dfg(id): group-style gate check; reveals a waiting group once all style counts hit zero.
 // - $dfj(ids): reveal a group in registration order, waiting if any member still has pending styles.
-const REPLACE_SCRIPT = `function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfa(e,t,h){_$HY.fe(e,t),(h=_$HY.hp)&&h[e]&&($dh(h[e]),delete h[e]),$dfd()}function $dpi(r,t,w,a,n){for(w=document.createTreeWalker(r,192),a=[];t=w.nextNode();)/^[?](start|end)( |$)/.test(t.target?"?"+t.target:t.data)&&(n=t.nextSibling)&&/^pl-/.test(n.id||8==n.nodeType&&n.data)&&a.push(t);for(t of a)t.remove()}function $dfr(e,n,o,t,a,c,N){if(!(n=document.getElementById(e)))return!document.getElementById("pl-"+e)&&!(_$HY.v&&_$HY.v[e])&&((_$HY.v=_$HY.v||{})[e]=1,$dfa(e),1)||0;if(!(o=document.getElementById("pl-"+e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;for(a=o,(t=o.previousSibling)&&t.nodeType>6&&/^[?]start( |$)/.test(t.target?"?"+t.target:t.data)&&t.remove();o&&(8!==o.nodeType||o.nodeValue!=="pl-"+e);)t=o.nextSibling,o.remove(),o=t;t=o.parentNode,c=self.$dfn?$dfn(t,n):n.content,$dpi(c),N=[...c.childNodes],self.$dfz&&$dfz(a,o,N),(_$HY.v=_$HY.v||{})[e]=N,o.replaceWith(c),n.remove(),$dfa(e,t);return 1}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}$dpi(document)`;
+const REPLACE_SCRIPT = `var $dpm=$dpm||{};function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfa(e,t,h){_$HY.fe(e,t),(h=_$HY.hp)&&h[e]&&($dh(h[e]),delete h[e]),$dfd()}function $dm(t){return t.nodeType>6&&(t.target?"?"+t.target+" "+t.data:t.data)}function $dpi(r,t,w,m){for(w=document.createTreeWalker(r,192);t=w.nextNode();)(m=/^[?]start n(?:ame)?="(.*)"$/.exec($dm(t)))&&($dpm[m[1]]=t,t.target&&(t.data='n="'+m[1]+'"'))}function $dpl(e,o){return(o=$dpm[e])&&o.isConnected?o:document.getElementById("pl-"+e)}function $dpe(n,e){return 8==n.nodeType&&n.data=="pl-"+e||$dm(n)=='?end name="'+e+'"'}function $dfr(e,n,o,t,a,c,N){if(!(n=document.getElementById(e)))return!$dpl(e)&&!(_$HY.v&&_$HY.v[e])&&((_$HY.v=_$HY.v||{})[e]=1,$dfa(e),1)||0;if(!(o=$dpl(e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;for(a=o;o&&!$dpe(o,e);)t=o.nextSibling,o.remove(),o=t;t=o.parentNode,c=self.$dfn?$dfn(t,n):n.content,$dpi(c),N=[...c.childNodes],self.$dfz&&$dfz(a,o,N),(_$HY.v=_$HY.v||{})[e]=N,o.replaceWith(c),n.remove(),delete $dpm[e],$dfa(e,t);return 1}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}$dpi(document)`;
 // $dfn, written once the page has sent `<svg` or `<math` markup.
 const FOREIGN_SCRIPT = `function $dfn(t,n,c,f,a){if(/xhtml$/.test(t.namespaceURI)||/^(foreignObject|desc|title|annotation-xml|mi|mo|mn|ms|mtext)$/.test(t.localName))return n.content;for(f of n.content.querySelectorAll("img")){c=document.createElement("image");for(a of f.attributes)c.setAttribute(a.name,a.value);f.replaceWith(c)}c=document.createElementNS(t.namespaceURI,t.localName);try{c.innerHTML=n.innerHTML}catch(a){return n.content}f=document.createDocumentFragment();f.append(...c.childNodes);return f}`;
 // $dfz, written once a later swap can change a node list: a fragment with a
@@ -1827,7 +1826,7 @@ const LISTS_SCRIPT = `function $dfz(a,b,N,m,L,i,j){for(m of[_$HY.v,_$HY.hs])for(
 // The stylesheet and reveal-group gate, and collapsed fallbacks ($dfl): written
 // with the first task that needs it ($dfs, $dfj, $dflj), ahead of any gated
 // link.
-const GATE_SCRIPT = `function $dfl(e,o,n,t){if(!(o=document.getElementById("pl-"+e)))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;for(n=o.nextSibling;n;n=n.nextSibling)if(8==n.nodeType&&n.nodeValue=="pl-"+e)return o._$fl||((t=n.previousSibling).nodeType>6&&t.remove(),o.parentNode&&((t=document.createDocumentFragment()).append(...(o.content||o).cloneNode(!0).childNodes),$dpi(t),self.$dfz&&$dfz(n,n,[...t.childNodes,n]),o.parentNode.insertBefore(t,n)),o._$fl=1,(t=_$HY.fl)&&t[e]&&t[e]()),(t=document.querySelector('template[for="'+e+'"]:not([id])'))&&t.remove(),$dfd(),1;return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfs(e,c,d){(_$HY.sc=_$HY.sc||{})[e]=c,d&&((_$HY.sd=_$HY.sd||{})[e]=1)}function $dfg(e,g,i,k){if(!(g=_$HY.sg&&_$HY.sg[e]))return;for(i=0;i<g.length;i++)if(_$HY.sc&&_$HY.sc[g[i]]>0)return;for(i=0;i<g.length;i++)k=g[i],delete _$HY.sg[k],$df(k)}function $dfc(e){if(--_$HY.sc[e]<=0){delete _$HY.sc[e],_$HY.sg&&_$HY.sg[e]?$dfg(e):!(_$HY.sd&&_$HY.sd[e])&&$df(e);_$HY.sd&&delete _$HY.sd[e]}}function $dfj(e,i,n){for(i=0;i<e.length;i++)if(_$HY.sc&&_$HY.sc[e[i]]>0){for(n=0;n<e.length;n++)(_$HY.sg=_$HY.sg||{})[e[n]]=e;return}for(i=0;i<e.length;i++)$df(e[i])}function $dfe(e,t,k){(t=e.target)&&t.getAttribute&&!t._$dc&&(k=t.getAttribute("data-dfc"))&&(t._$dc=1,$dfc(k))}document.addEventListener("load",$dfe,!0);document.addEventListener("error",$dfe,!0)`;
+const GATE_SCRIPT = `function $dfl(e,o,n,t,p){if(!(o=$dpl(e)))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;for(n=o.nextSibling;n;n=n.nextSibling)if($dpe(n,e))return p=1==o.nodeType?o:o.nextSibling,(1==o.nodeType?o._$fl:"template"!=p.localName||!p.hasAttribute("p"))||((t=document.createDocumentFragment()).append(...(p.content||p).cloneNode(!0).childNodes),$dpi(t),self.$dfz&&$dfz(n,n,[...t.childNodes,n]),n.before(t),1==o.nodeType?o._$fl=1:p.remove(),(t=_$HY.fl)&&t[e]&&t[e]()),(t=document.querySelector('template[for="'+e+'"]:not([id])'))&&t.remove(),$dfd(),1;return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfs(e,c,d){(_$HY.sc=_$HY.sc||{})[e]=c,d&&((_$HY.sd=_$HY.sd||{})[e]=1)}function $dfg(e,g,i,k){if(!(g=_$HY.sg&&_$HY.sg[e]))return;for(i=0;i<g.length;i++)if(_$HY.sc&&_$HY.sc[g[i]]>0)return;for(i=0;i<g.length;i++)k=g[i],delete _$HY.sg[k],$df(k)}function $dfc(e){if(--_$HY.sc[e]<=0){delete _$HY.sc[e],_$HY.sg&&_$HY.sg[e]?$dfg(e):!(_$HY.sd&&_$HY.sd[e])&&$df(e);_$HY.sd&&delete _$HY.sd[e]}}function $dfj(e,i,n){for(i=0;i<e.length;i++)if(_$HY.sc&&_$HY.sc[e[i]]>0){for(n=0;n<e.length;n++)(_$HY.sg=_$HY.sg||{})[e[n]]=e;return}for(i=0;i<e.length;i++)$df(e[i])}function $dfe(e,t,k){(t=e.target)&&t.getAttribute&&!t._$dc&&(k=t.getAttribute("data-dfc"))&&(t._$dc=1,$dfc(k))}document.addEventListener("load",$dfe,!0);document.addEventListener("error",$dfe,!0)`;
 
 // Head patch runtime, emitted once alongside the first head-patch task:
 // - $dha(ops): apply patch ops to document.head — "t" sets the title (and
@@ -2696,7 +2695,7 @@ export function renderToStream(code, options = {}) {
           const html = fallback();
           if (html === undefined) continue;
           const entry = {
-            tpl: `<template for="${key}"><?start name="${key}">${html}<?end></template>`,
+            tpl: `<template for="${key}"><?start name="${key}">${html}<?end name="${key}"></template>`,
             slot: key,
             deps: []
           };
@@ -3104,8 +3103,11 @@ export function renderToStream(code, options = {}) {
   // The runtime's `$dpi` pass has run over the shell's body: written with
   // the shell's own tasks it can load in `<head>`, ahead of every range.
   let disarmed = false;
-  // The runtime is among the tasks not yet written.
+  // The runtime, or a pass of its `$dpi` over the document, is among the
+  // tasks not yet written.
   let runtimeQueued = false;
+  // The shell has been handed to the sink: what is written now follows it.
+  let shellOut = false;
   let headStyles;
   const revealGroups = new Map();
   // `templateFor` patches not yet written (see the sink's fragment()):
@@ -3137,7 +3139,7 @@ export function renderToStream(code, options = {}) {
         k.length < key.length &&
         k.length > at &&
         key.startsWith(k) &&
-        entry.plain.includes(`<template id="pl-${key}"`)
+        entry.plain.includes(`<?start name="${key}">`)
       )
         ((found = entry), (at = k.length));
     if (pending)
@@ -3215,7 +3217,7 @@ export function renderToStream(code, options = {}) {
   let lists = 0;
   const see = (html, fragment) => {
     foreign ||= /<(svg|math)\b/i.test(html) ? 1 : 0;
-    lists ||= html.includes('<template id="pl-') && (fragment || html.includes("<!--ph-")) ? 1 : 0;
+    lists ||= html.includes("<?start name=") && (fragment || html.includes("<!--ph-")) ? 1 : 0;
   };
   const extras = () => {
     let s = "";
@@ -3224,7 +3226,13 @@ export function renderToStream(code, options = {}) {
     return s;
   };
   const emitTask = task => {
-    pushTask(`${task}${!scriptFlushed ? ";" + REPLACE_SCRIPT : ""}${extras()}`);
+    // The runtime first: its pass lists the placeholders a task looks up. A
+    // runtime that loaded ahead of the shell's markup gets a second pass.
+    let lead = scriptFlushed ? "" : REPLACE_SCRIPT + ";";
+    // (Queued like the runtime itself: a `for` template flushes it first.)
+    if (scriptFlushed && !disarmed && !runtimeQueued && shellOut)
+      ((lead = "$dpi(document);"), (runtimeQueued = true));
+    pushTask(`${lead}${task}${extras()}`);
     runtimeQueued ||= !scriptFlushed;
     scriptFlushed = true;
   };
@@ -3255,7 +3263,7 @@ export function renderToStream(code, options = {}) {
   let parkedInlines = null;
   // `splices`: how the fragment's settled children went into `value`.
   function inlineFragment(key, value, splices) {
-    if (rootHoles && !html.includes(`<template id="pl-${key}">`)) {
+    if (rootHoles && placeholderAt(html, key) === -1) {
       (parkedInlines ||= new Map()).set(key, { value, splices });
     } else {
       if (splices) shellEdits.push(...splices);
@@ -3282,7 +3290,7 @@ export function renderToStream(code, options = {}) {
   function shellFind(markup) {
     if (typeof html !== "string") return;
     const now = shellText(markup);
-    if (!now.includes(" _hk=") && !now.includes('<template id="pl-')) return;
+    if (!now.includes(" _hk=") && !/<\?start name=|<template id="pl-/.test(now)) return;
     const at = html.indexOf(now);
     if (at >= 0 && html.indexOf(now, at + 1) < 0) return now;
   }
@@ -3789,7 +3797,7 @@ export function renderToStream(code, options = {}) {
     }
     if (parkedInlines) {
       for (const [key, { value, splices }] of parkedInlines) {
-        if (!html.includes(`<template id="pl-${key}">`)) continue;
+        if (placeholderAt(html, key) === -1) continue;
         if (splices) shellEdits.push(...splices);
         shellEdit(s => replacePlaceholder(s, key, value));
         parkedInlines.delete(key);
@@ -3866,6 +3874,7 @@ export function renderToStream(code, options = {}) {
     });
     tasks = "";
     runtimeQueued = false;
+    shellOut = true;
     if (beforeShell) {
       const held = beforeShell;
       beforeShell = null;
@@ -6683,16 +6692,19 @@ function waitForFragments(registry, key) {
   return false;
 }
 
+// A placeholder is a `templateFor` range (`<?start name>` to `<?end name>`)
+// or, in a frame stream, a `pl-*` template to its `<!--pl-X-->`.
+function placeholderAt(html, key) {
+  const range = html.indexOf(`<?start name="${key}">`);
+  return range === -1 ? html.indexOf(`<template id="pl-${key}">`) : range;
+}
+
 function replacePlaceholder(html, key, value) {
-  const marker = `<template id="pl-${key}">`;
-  const first = html.indexOf(marker);
+  const first = placeholderAt(html, key);
   if (first === -1) return html;
-  const close = `<!--pl-${key}-->`;
-  const last = html.indexOf(close, first + marker.length);
-  // A `templateFor` scaffold goes with its range's `<?start>`.
-  const start = `<?start name="${key}">`;
-  const from = html.startsWith(start, first - start.length) ? first - start.length : first;
-  return html.slice(0, from) + value + html.slice(last + close.length);
+  const close = html[first + 1] === "?" ? `<?end name="${key}">` : `<!--pl-${key}-->`;
+  const last = html.indexOf(close, first);
+  return html.slice(0, first) + value + html.slice(last + close.length);
 }
 
 function classListToObject(classList) {

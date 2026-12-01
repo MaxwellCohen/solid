@@ -63,7 +63,7 @@ function applyChunk(container: HTMLDivElement, chunk: string, first: boolean) {
   return scripts;
 }
 
-// The fragment's wire key (shared by `pl-<key>` markers, `$df("<key>")`, and
+// The fragment's wire key (shared by its range markers, `$df("<key>")`, and
 // the `<key>_fr` registry entry the client boundary registers against).
 function fragmentKey(shell: string): string {
   return shell.match(/_\$HY\.r\["([^"]+)_fr"\]/)![1];
@@ -141,7 +141,7 @@ describe("late fragment after hydration completes (#2964)", () => {
       await Promise.resolve();
     }
     expect(container.textContent).toBe("lead waiting tail");
-    expect(container.querySelector(`template[id="pl-${key}"]`)).not.toBe(null);
+    expect(container.innerHTML).toContain(`?start name="${key}"`);
     expect(container.querySelector(`template[id="${key}"]`)).not.toBe(null);
 
     // The deferred scope finally runs. The boundary sees a SETTLED `_fr`
@@ -160,7 +160,7 @@ describe("late fragment after hydration completes (#2964)", () => {
     expect(container.textContent).toBe(scenario.expectedText);
     const section = container.querySelector("section")!;
     expect(section.hasAttribute("_hk")).toBe(true);
-    expect(container.querySelector(`template[id="pl-${key}"]`)).toBe(null);
+    expect(container.innerHTML).not.toContain(`?start name="${key}"`);
 
     const orphanWarns = warn.mock.calls.filter(
       (c: unknown[]) => typeof c[0] === "string" && c[0].includes("unclaimed server-rendered node")

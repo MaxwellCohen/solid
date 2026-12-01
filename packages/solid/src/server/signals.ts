@@ -4445,12 +4445,12 @@ export function createErrorBoundary<T, U>(
       (outcome === true
         ? !inServerComponentScope(owner as unknown as SSROwner)
         : typeof t !== "string" ||
-          // The scaffold, `pl-*` template to `<!--pl-X-->`, in a `templateFor`
-          // patching range or not.
+          // The placeholder alone: a `templateFor` range, or a `pl-*`
+          // template to its `<!--pl-X-->`.
           !(
-            (t.startsWith(`<template id="pl-${outcome}"`) ||
-              t.startsWith(`<?start name="${outcome}"><template id="pl-${outcome}"`)) &&
-            t.endsWith(`<!--pl-${outcome}-->`)
+            (t.startsWith(`<?start name="${outcome}">`) &&
+              t.endsWith(`<?end name="${outcome}">`)) ||
+            (t.startsWith(`<template id="pl-${outcome}"`) && t.endsWith(`<!--pl-${outcome}-->`))
           ))
     )
       return undefined;

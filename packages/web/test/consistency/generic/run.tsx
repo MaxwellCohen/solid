@@ -250,13 +250,13 @@ export async function runScenario(scenario: Scenario): Promise<RunResult> {
     );
   };
   applyChunk(container, art.shell, true);
-  // Which fragment key belongs to which boundary: the `pl-K` template that
-  // precedes each fallback in the shell.
+  // Which fragment key belongs to which boundary: the range's start marker
+  // that precedes each fallback in the shell.
   const keyToSide = new Map<string, Side>();
   for (const side of SIDES) {
     const fb = container.querySelector(`p.fb.${side}`);
-    const pl = fb?.previousElementSibling as HTMLTemplateElement | null;
-    if (pl && pl.id.startsWith("pl-")) keyToSide.set(pl.id.slice(3), side);
+    const start = /^\?start n(?:ame)?="(.*)"$/.exec(fb?.previousSibling?.nodeValue || "");
+    if (start) keyToSide.set(start[1], side);
   }
 
   const run = async (e: Event) => {

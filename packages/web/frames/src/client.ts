@@ -1352,8 +1352,11 @@ function adoptBoundary(
   const reportRegionFragments = (root: ParentNode) => {
     const hy = (globalThis as any)._$HY;
     if (!hy || !hy.r) return;
-    root.querySelectorAll('template[id^="pl-"]').forEach(tpl => {
-      const fragId = tpl.id.slice(3);
+    const ids = [...root.querySelectorAll('template[id^="pl-"]')].map(tpl => tpl.id.slice(3));
+    // A document stream's placeholders are ranges, listed by id (`$dpm`).
+    const listed = (globalThis as any).$dpm;
+    for (const fragId in listed) if (root.contains(listed[fragId])) ids.push(fragId);
+    ids.forEach(fragId => {
       if (reportedFragments.has(fragId)) return;
       reportedFragments.add(fragId);
       const ref = hy.r[fragId + "_fr"];

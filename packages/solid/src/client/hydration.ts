@@ -157,7 +157,7 @@ type SharedConfig = {
   captureBoundaryScope?: (id: string) => void;
   cleanupFragment?: (id: string) => void;
   holdPlace?: (id: string) => any;
-  fragmentRange?: (id: string) => [lead: any, end: any, parked: boolean] | undefined;
+  fragmentRange?: (id: string) => [lead: any, end: any, parked: boolean, park?: any] | undefined;
   loadModuleAssets?: (mapping: Record<string, string>) => Promise<void> | undefined;
   registry?: Map<string, object>;
   completed?: WeakSet<object> | null;
@@ -2582,8 +2582,16 @@ function fragmentPolicy(id: string) {
 // owning range disposed) is nobody's: the swap holds.
 function ownedFragment(id: string) {
   const hy = (globalThis as any)._$HY;
-  const pl = document.getElementById("pl-" + id);
-  return !!(pl && hy.fa && hy.fa(pl));
+  let pl = placeholder(id);
+  // (A marker has no `closest`: its parent stands in.)
+  if (pl && !pl.closest) pl = pl.parentNode;
+  return !!(pl && pl.closest && hy.fa && hy.fa(pl));
+}
+
+// A fragment's placeholder in the document: the start marker the inline
+// runtime listed (`$dpm`), or a `pl-*` template.
+function placeholder(id: string, p = (globalThis as any).$dpm?.[id]) {
+  return (p && p.isConnected && p) || document.getElementById("pl-" + id);
 }
 
 // A held swap replays the moment its boundary shows up — BEFORE any of the
@@ -2652,7 +2660,7 @@ function fragmentSuperseded(id: string): boolean {
   const hy = (globalThis as any)._$HY;
   if (hy && hy.v && hy.v[id]) return false;
   if (document.getElementById(id)) return false;
-  return !!document.getElementById("pl-" + id);
+  return !!placeholder(id);
 }
 
 /**
@@ -2663,7 +2671,7 @@ function fragmentSuperseded(id: string): boolean {
 function fragmentParked(id: string): boolean {
   const hy = (globalThis as any)._$HY;
   if (hy && hy.v && hy.v[id]) return false;
-  return !!document.getElementById(id) && !!document.getElementById("pl-" + id);
+  return !!document.getElementById(id) && !!placeholder(id);
 }
 
 function whenRevealed(id: string, cb: () => void) {
@@ -2960,7 +2968,7 @@ function hydratedCreateLoadingBoundary<T, U>(
   };
   // The whole range, so a reorder moves it and a removal takes it.
   const ranged = (id: string, range = sharedConfig.fragmentRange?.(id)) =>
-    range ? [range[0], range[2] ? undefined : fallback(), range[1]] : fallback();
+    range ? [range[0], range[2] ? range[3] : fallback(), range[1]] : fallback();
 
   return coreMemo(() => {
     const o = getOwner()!;

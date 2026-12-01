@@ -66,7 +66,7 @@ const fragments = (rest: string) =>
 describe("#4316: a parked failure beside a nested fragment that settled first", () => {
   test("the Errored around the settled fragment draws its fallback in the enclosing one", async () => {
     const { shell, rest } = await recordStream(() => <App inside={false} />, { onError() {} });
-    const outer = fragments(rest).find(f => shell.includes(`<template id="pl-${f.id}">`))!;
+    const outer = fragments(rest).find(f => shell.includes(`<?start name="${f.id}">`))!;
     expect(outer.failed).toBe(false);
     expect(outer.html).toContain("caught: <!--$-->no user 7<!--/--></h2>");
     expect(outer.html).not.toContain("<section");
@@ -75,7 +75,7 @@ describe("#4316: a parked failure beside a nested fragment that settled first", 
 
   test("an Errored inside the settled fragment: the enclosing fragment fails", async () => {
     const { shell, rest } = await recordStream(() => <App inside={true} />, { onError() {} });
-    const outer = fragments(rest).find(f => shell.includes(`<template id="pl-${f.id}">`))!;
+    const outer = fragments(rest).find(f => shell.includes(`<?start name="${f.id}">`))!;
     expect(outer.failed).toBe(true);
     expect(rest).not.toMatch(/<section[^>]*><\/section>/);
     expect(rest).toContain('new Error("no user 7")');

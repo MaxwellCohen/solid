@@ -2606,20 +2606,24 @@ export function hydrate(code, element, options = {}) {
         ((n = nodes[i]).isConnected && n.nodeValue !== "!$") || nodes.splice(i, 1);
     return nodes;
   };
-  // The markers come out before anything claims, so positions are the
-  // server's: these spans, and the `templateFor` range markers the inline
-  // runtime also drops (`$dpi`), here in case it has not run yet. An element
-  // with no key is never claimed (`<NoHydration>`): it stays untracked, as it
-  // would without a wait, and is listed apart (`x`) for a fresh render to take.
+  // A range marker's text, whichever way it parsed (a processing
+  // instruction, or the comment a parser without them reads).
+  const marker = n => n.nodeType > 6 && (n.target ? "?" + n.target + " " + n.data : n.nodeValue);
+  // Each placeholder's start marker is listed by id (as the inline runtime's
+  // `$dpi` lists it, here in case it has not run yet), and the span markers
+  // come out before anything claims, so positions are the server's. An
+  // element with no key is never claimed (`<NoHydration>`): it stays
+  // untracked, as it would without a wait, and is listed apart (`x`) for a
+  // fresh render to take.
   const spans = roots => {
     const open = {},
       done = [],
       visit = n => {
-        let c = n.nextSibling,
+        let m = /^\?start n(?:ame)?="(.*)"$/.exec(marker(n)),
+          c,
           l;
-        if (/^\?(start|end)( |$)/.test(n.target ? "?" + n.target : n.nodeValue))
-          return c && /^pl-/.test(c.id || (c.nodeType === 8 && c.nodeValue)) && done.push(n);
-        const m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
+        if (m) return ((globalThis.$dpm ||= {})[m[1]] = n);
+        m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
         c = m && open[m[2]];
         if (!m) return;
         if (!m[1]) open[m[2]] = n;
@@ -2627,14 +2631,14 @@ export function hydrate(code, element, options = {}) {
           done.push(c, n);
           (hy.hs ||= {})[m[2]] = l = [];
           while ((c = c.nextSibling) && c !== n)
-            (c.nodeType !== 1 || c.hasAttribute("_hk") || /^pl-/.test(c.id)
+            (c.nodeType !== 1 || c.hasAttribute("_hk") || c.hasAttribute("p") || /^pl-/.test(c.id)
               ? l
               : (l.x ||= [])
             ).push(c);
         }
       };
     for (const r of roots)
-      if (r.nodeType === 8) visit(r);
+      if (r.nodeType > 6) visit(r);
       else for (let w = document.createTreeWalker(r, 192), n; (n = w.nextNode()); ) visit(n);
     done.forEach(n => n.remove());
   };
@@ -2648,14 +2652,28 @@ export function hydrate(code, element, options = {}) {
       fe && fe(id, parent);
     })._$s = 1;
   }
+  // A placeholder: its first node (the listed start marker, or a `pl-*`
+  // template), its closer, whether its fallback is still parked, and the
+  // template a range parks it in.
   sharedConfig.fragmentRange = id => {
-    const tpl = document.getElementById("pl-" + id);
-    let end = tpl;
-    while (end && (end = end.nextSibling) && (end.nodeType !== 8 || end.nodeValue !== "pl-" + id));
-    if (tpl) return [tpl, end, !tpl._$fl && !!(tpl.content || tpl).firstChild];
+    let lead = globalThis.$dpm && globalThis.$dpm[id],
+      end,
+      text;
+    end = lead = (lead && lead.isConnected && lead) || document.getElementById("pl-" + id);
+    while (
+      end &&
+      (end = end.nextSibling) &&
+      (text = marker(end)) !== "pl-" + id &&
+      text !== `?end name="${id}"`
+    );
+    if (!lead) return;
+    if (lead.nodeType === 1) return [lead, end, !lead._$fl && !!(lead.content || lead).firstChild];
+    const park = lead.nextSibling;
+    return [lead, end, !!park && park.localName === "template" && park.hasAttribute("p"), park];
   };
   sharedConfig.cleanupFragment = id => {
     const range = sharedConfig.fragmentRange(id);
+    globalThis.$dpm && delete globalThis.$dpm[id];
     if (range)
       for (let node = range[0], next; node; node = next) {
         next = node.nextSibling;
