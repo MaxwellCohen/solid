@@ -2596,11 +2596,6 @@ export function hydrate(code, element, options = {}) {
   sharedConfig.has = id => id in globalThis._$HY.r;
   sharedConfig.gather = root => gatherHydratable(element, root);
   sharedConfig.loadModuleAssets = loadModuleAssets;
-  const rangeEnd = (tpl, id) => {
-    let node = tpl;
-    while ((node = node.nextSibling) && !(node.nodeType === 8 && node.nodeValue === "pl-" + id));
-    return node;
-  };
   // The list itself: the runtime keeps it current through later swaps
   // (`$dfz`). Claims drop the text separators.
   sharedConfig.holdPlace = (id, swapped) => {
@@ -2650,19 +2645,18 @@ export function hydrate(code, element, options = {}) {
   }
   sharedConfig.fragmentRange = id => {
     const tpl = document.getElementById("pl-" + id);
-    if (tpl) return [tpl, rangeEnd(tpl, id), !tpl._$fl && !!(tpl.content || tpl).firstChild];
+    let end = tpl;
+    while (end && (end = end.nextSibling) && (end.nodeType !== 8 || end.nodeValue !== "pl-" + id));
+    if (tpl) return [tpl, end, !tpl._$fl && !!(tpl.content || tpl).firstChild];
   };
   sharedConfig.cleanupFragment = id => {
-    const tpl = document.getElementById("pl-" + id);
-    if (tpl) {
-      const end = rangeEnd(tpl, id);
-      for (let node = tpl.nextSibling, next; node; node = next) {
+    const range = sharedConfig.fragmentRange(id);
+    if (range)
+      for (let node = range[0], next; node; node = next) {
         next = node.nextSibling;
         node.remove();
-        if (node === end) break;
+        if (node === range[1]) break;
       }
-      tpl.remove();
-    }
   };
   sharedConfig.registry = new Map();
   // Multiple hydrate() roots share one sharedConfig, but each call replaces
