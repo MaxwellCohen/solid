@@ -1944,6 +1944,7 @@ describe("SSR Streaming — the runtime's optional parts", () => {
     expect(html).toContain("function $dfr(");
     expect(html).not.toContain("function $dfn(");
     expect(html).not.toContain("function $dfz(");
+    expect(html).not.toContain("function $dfl(");
   });
 
   test("svg markup sends the namespace reparse once", async () => {

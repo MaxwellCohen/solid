@@ -86,6 +86,8 @@ describe("templateFor", () => {
     const runtime = html.indexOf("function $dpi(");
     expect(runtime).toBeGreaterThan(-1);
     expect(runtime).toBeLessThan(html.search(/<template[^>]* for=/));
+    // the fallback's $dflj brings $dfl, once
+    expect(html.split("function $dfl(").length).toBe(2);
   });
 
   test("an <Errored> draws its outcome only into a range that is all of its content", async () => {

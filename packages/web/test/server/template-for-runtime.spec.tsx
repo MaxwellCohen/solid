@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const src = readFileSync("src/server.ts", "utf8");
-const SCRIPT = ["REPLACE", "FOREIGN", "LISTS"]
+const SCRIPT = ["REPLACE", "GATE", "FOREIGN", "LISTS"]
   .map(k => src.match(new RegExp(`const ${k}_SCRIPT = \`([^\`]+)\``))![1])
   .join(";");
 
