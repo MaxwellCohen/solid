@@ -2604,8 +2604,7 @@ export function hydrate(code, element, options = {}) {
   // The list itself: the runtime keeps it current through later swaps
   // (`$dfz`). Claims drop the text separators.
   sharedConfig.holdPlace = (id, swapped) => {
-    const hy = globalThis._$HY,
-      nodes = (hy.hs && hy.hs[id]) || (swapped && swapped.splice && swapped);
+    const nodes = (hy.hs && hy.hs[id]) || (swapped && swapped.splice && swapped);
     if (nodes)
       for (let i = nodes.length, n; i--; )
         ((n = nodes[i]).isConnected && n.nodeValue !== "!$") || nodes.splice(i, 1);
@@ -2620,8 +2619,7 @@ export function hydrate(code, element, options = {}) {
     const open = {},
       done = [],
       visit = n => {
-        if (n.nodeType === 7 ? /^(start|end)$/.test(n.target) : /^\?(start |end$)/.test(n.nodeValue))
-          return done.push(n);
+        if (/^\?(start|end)( |$)/.test(n.target ? "?" + n.target : n.nodeValue)) return done.push(n);
         const m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
         let c = m && open[m[2]],
           l;
