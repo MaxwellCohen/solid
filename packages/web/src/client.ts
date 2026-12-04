@@ -1681,41 +1681,25 @@ export function installHydrationRuntime() {
 // Drop the `<!--!$-->` text-hole separators the server emits so adjacent
 // text nodes stay individually claimable. Compact captured arrays in place;
 // copy live child nodes in one pass.
-// A pending boundary's placeholder scaffolding — `<template id="pl-X">` and
-// its `<!--pl-X-->` end marker — is excluded from the claim array but KEPT in
-// the DOM (the $df swap still needs it). While the boundary is pending its
-// fallback hydrates into the region between the two; counting the scaffolding
-// shifted every positional text claim, so the fallback's reactive text never
-// adopted the server node and updates appended beside it as permanent debris
-// (solidjs/solid#2936).
+// A pending boundary's placeholder scaffolding stays in the claim array: the
+// boundary renders it around its fallback (`sharedConfig.fragmentRange`), so
+// positions line up and the scaffold moves and leaves with the boundary.
 function collectClaimNodes(nodes, live = false) {
   const out = live ? [] : nodes;
   let write = 0;
   for (let read = 0, length = nodes.length; read < length; read++) {
     const node = nodes[read];
-    const type = node.nodeType;
-    if (type === 8 && node.nodeValue === "!$") {
+    if (node.nodeType === 8 && node.nodeValue === "!$") {
       node.remove();
       // The live list shifts, while a captured marker array stays fixed.
       if (live) {
         read--;
         length--;
       }
-    } else if (!isPlaceholderScaffolding(node, type)) {
-      out[write++] = node;
-    }
+    } else out[write++] = node;
   }
   out.length = write;
   return out;
-}
-
-// A pending boundary's placeholder scaffolding — `<template id="pl-X">` and
-// its `<!--pl-X-->` end marker — is excluded from claim arrays but kept in
-// the DOM (see collectClaimNodes).
-function isPlaceholderScaffolding(node, t) {
-  return t === 8
-    ? node.nodeValue.startsWith("pl-")
-    : t === 1 && node.localName === "template" && node.id.startsWith("pl-");
 }
 
 /**
@@ -2616,20 +2600,63 @@ export function hydrate(code, element, options = {}) {
   sharedConfig.has = id => id in globalThis._$HY.r;
   sharedConfig.gather = root => gatherHydratable(element, root);
   sharedConfig.loadModuleAssets = loadModuleAssets;
-  sharedConfig.cleanupFragment = id => {
-    const tpl = document.getElementById("pl-" + id);
-    if (tpl) {
-      let node = tpl.nextSibling;
-      while (node) {
-        const next = node.nextSibling;
-        if (node.nodeType === 8 && node.nodeValue === "pl-" + id) {
-          node.remove();
-          break;
+  // The list itself: the runtime keeps it current through later swaps
+  // (`$dfz`). Claims drop the text separators.
+  sharedConfig.holdPlace = id => {
+    let nodes = hy.v && hy.v[id];
+    nodes = (hy.hs && hy.hs[id]) || (nodes && nodes.splice && nodes);
+    if (nodes)
+      for (let i = nodes.length, n; i--; )
+        ((n = nodes[i]).isConnected && n.nodeValue !== "!$") || nodes.splice(i, 1);
+    return nodes;
+  };
+  // The span markers come out before anything claims, so positions are the
+  // server's. An element with no key is never claimed (`<NoHydration>`): it
+  // is listed apart (`x`) for a fresh render to take.
+  const spans = roots => {
+    const open = {},
+      done = [],
+      visit = n => {
+        const m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
+        let c = m && open[m[2]],
+          l;
+        if (!m) return;
+        if (!m[1]) open[m[2]] = n;
+        else if (c) {
+          done.push(c, n);
+          (hy.hs ||= {})[m[2]] = l = [];
+          while ((c = c.nextSibling) && c !== n)
+            (c.nodeType !== 1 || c.hasAttribute("_hk") || c.hasAttribute("p")
+              ? l
+              : (l.x ||= [])
+            ).push(c);
         }
-        node.remove();
-        node = next;
-      }
-      tpl.remove();
+      };
+    for (const r of roots) {
+      visit(r);
+      for (let w = document.createTreeWalker(r, 128), n; (n = w.nextNode()); ) visit(n);
+    }
+    done.forEach(n => n.remove());
+  };
+  spans([element]);
+  // A swap's spans are listed before the swap is announced.
+  if (!hy.fe._$s) {
+    const fe = hy.fe;
+    (hy.fe = (id, parent) => {
+      const swapped = hy.v && hy.v[id];
+      swapped && swapped.splice && spans(swapped);
+      fe(id, parent);
+    })._$s = 1;
+  }
+  // The inline runtime owns a placeholder's range (`$dpr`); its list takes
+  // the markers under this root in case it loaded ahead of them.
+  globalThis.$dpi && globalThis.$dpi(element);
+  sharedConfig.fragmentRange = id => globalThis.$dpr && globalThis.$dpr(id);
+  sharedConfig.cleanupFragment = id => {
+    const range = globalThis.$dpr && globalThis.$dpr(id, 1);
+    if (range) {
+      range[0].remove();
+      range[1] && range[1].remove();
     }
   };
   sharedConfig.registry = new Map();
@@ -3246,6 +3273,7 @@ function insertExpression(parent, value, current, marker) {
       // A deferred Loading boundary may claim nothing while its siblings
       // claim in place. Keep the whole region tracked until a mutation pass
       // can replace the boundary's server nodes if its module preload fails.
+      // (The app's nodes only: not what a stream leaves beside them.)
       if (arr && Array.isArray(current) && value.length < current.length) {
         let next = 0;
         for (const node of value) {
@@ -3253,7 +3281,7 @@ function insertExpression(parent, value, current, marker) {
           if (index === -1) return value;
           next = index + 1;
         }
-        return current;
+        return current.filter(n => n.nodeType !== 1 || n.hasAttribute("_hk") || value.includes(n));
       }
     }
     return value;

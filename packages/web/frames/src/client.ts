@@ -1178,7 +1178,7 @@ function boundaryMayArrive() {
  * Install the frames client's two hooks on the hydration runtime's fragment
  * ledger (idempotent — `_$HY.$sc`):
  *
- * - Ownership by rendering (`_$HY.fa`, frames A5′ / rulings 3.3): a `pl-*`
+ * - Ownership by rendering (`_$HY.fa`, frames A5′ / rulings 3.3): a
  *   placeholder inside a server component's element is the component's
  *   content — the server rendered that `<Loading>` inside the component, so
  *   no client boundary will ever register as its claimant. The ledger asks
@@ -1222,8 +1222,8 @@ function installRevealHook() {
   const hy = (globalThis as any)._$HY;
   if (!hy || hy.$sc || !hy.fr) return;
   hy.$sc = true;
-  hy.fa = (pl: Element) => {
-    const el = pl.closest(FRAME_SELECTOR);
+  hy.fa = (at: Element) => {
+    const el = at.closest(FRAME_SELECTOR);
     return !!el && !disposedFrames.has(el);
   };
   hy.fr.subscribe((_id: string, parent?: ParentNode) => {
@@ -1328,7 +1328,7 @@ function adoptBoundary(
   // poll for (frames A4, S-record).
   const appliedRecords = new Set<string>();
   // Deferred fragments in the adopted markup (#2978): a <Loading> that
-  // suspended inside the server component during document SSR left a `pl-*`
+  // suspended inside the server component during document SSR left a
   // placeholder here, but its producer ran on the SERVER — no client
   // boundary will ever register as the fragment's claimant. The ledger
   // settles these by OWNERSHIP BY RENDERING (`_$HY.fa`, installRevealHook):
@@ -1352,9 +1352,10 @@ function adoptBoundary(
   const reportRegionFragments = (root: ParentNode) => {
     const hy = (globalThis as any)._$HY;
     if (!hy || !hy.r) return;
-    root.querySelectorAll('template[id^="pl-"]').forEach(tpl => {
-      const fragId = tpl.id.slice(3);
-      if (reportedFragments.has(fragId)) return;
+    // A document stream's placeholders are ranges, listed by id (`$dpm`).
+    const listed = (globalThis as any).$dpm;
+    for (const fragId in listed) {
+      if (!root.contains(listed[fragId]) || reportedFragments.has(fragId)) continue;
       reportedFragments.add(fragId);
       const ref = hy.r[fragId + "_fr"];
       ref &&
@@ -1366,7 +1367,7 @@ function adoptBoundary(
             error
           )
         );
-    });
+    }
   };
   const drainRecords = () => {
     const hy = (globalThis as any)._$HY;
@@ -1427,7 +1428,7 @@ function adoptBoundary(
   let frame: ReturnType<typeof createFrame> | undefined;
   const unsubscribe = fr
     ? fr.subscribe((_fragId: string, parent?: ParentNode) => {
-        // The cascade: a reveal into this region can itself carry a pl-*
+        // The cascade: a reveal into this region can itself carry a placeholder
         // (nested server async). Scoped to the revealed parent, so each
         // sweep is proportional to what just landed.
         const inside = !!parent && el.contains(parent as Node);

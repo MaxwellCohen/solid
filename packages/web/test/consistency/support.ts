@@ -11,7 +11,7 @@
  *    records, the real inline reveal runtime (`$df`/`$dfr`/`$dfl`, read from
  *    src/server.ts so the swap mechanics are the shipped ones, not a
  *    paraphrase), `<solid-frame>` boundaries with slot ranges, deferred
- *    fragments (`<template id="pl-K">` … `<!--pl-K-->` + `K_fr`), slot and
+ *    fragments (`<?start name="K">` … `<?end name="K">` + `K_fr`), slot and
  *    region records, the `sc:live` channel, container-trace markers minted
  *    as raw seroval streams (the wire shape since the stream-mint protocol).
  *  - the STREAM face: hand-framed frame-stream Responses behind a stubbed
@@ -264,12 +264,19 @@ export const fillHtml2 = (fid: string, occurrence: string, a: string, b: string,
   `<${tag} _hk="${fillKey(fid, occurrence)}"><!--$-->${a}<!--/--><!--$-->${b}<!--/--></${tag}>`;
 
 /**
- * A pending deferred-fragment placeholder as the shell carries it: the
- * `pl-K` template (whose content is the fallback for `$dfl`), the live
- * fallback nodes, and the closing comment.
+ * A pending deferred-fragment placeholder as the shell carries it: its
+ * range, start marker to end marker (as a parser without declarative
+ * patching reads them), around the live fallback nodes.
  */
 export const placeholderHtml = (key: string, fallback: string) =>
-  `<template id="pl-${key}">${fallback}</template>${fallback}<!--pl-${key}-->`;
+  `<!--?start name="${key}"-->${fallback}<!--?end name="${key}"-->`;
+
+/** The start marker of fragment `key`'s placeholder under `root`, if any. */
+export const placeholderOf = (root: Node, key: string) => {
+  for (let w = document.createTreeWalker(root, 192), n; (n = w.nextNode()); )
+    if (new RegExp(`^(\\?start )?n(ame)?="${key}"$`).test(n.nodeValue || "")) return n;
+  return null;
+};
 
 /** A live-hole range (`<!--lh:N-->…<!--lh:/N-->`). */
 export const holeHtml = (n: number, inner: string) => `<!--lh:${n}-->${inner}<!--lh:/${n}-->`;
@@ -316,7 +323,7 @@ export interface Page {
    * Returns `$df`'s result (1 = swapped, 0 = held/queued).
    */
   revealFragment(key: string, html: string, settleFr?: boolean): number;
-  /** The fallback-reveal task (`$dfl`): materialize `pl-K`'s template content. */
+  /** The fallback-reveal task (`$dfl`): show a collapsed slot's parked fallback. */
   revealFallback(key: string): number;
   /** The `sc:live` channel: push an op (`{ type, key, fid?, html?, attrs? }`) — as the
    *  sink does, encoded to its record batch. */

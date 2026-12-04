@@ -35,7 +35,10 @@ for (const order of ["ab", "ba"] as Order[]) {
     expect(chunks.length).toBe(3);
     expect(chunks[0]).toMatch(/^<script>/);
     expect(chunks[0]).not.toContain("<template");
-    expect(chunks[1]).toMatch(/^<template id="/);
+    // the `$df` runtime goes with the shell, whose placeholders it reads;
+    // the first fragment follows its pass over them
+    expect(shell).toMatch(/function \$df\(/);
+    expect(chunks[1]).toMatch(/^<script>\$dpi\(document\)<\/script><template id="/);
     expect(chunks[2]).toMatch(/^<template id="/);
     writeArtifact(`generic-hydration-${order}`, { shell, chunks });
   });

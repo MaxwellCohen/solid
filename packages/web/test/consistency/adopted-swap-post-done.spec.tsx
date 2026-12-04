@@ -32,6 +32,7 @@ import {
   frameHtml,
   freshFid,
   placeholderHtml,
+  placeholderOf,
   quiesce,
   slotRange,
   watchFrames,
@@ -105,7 +106,7 @@ describe("G4 — post-done swap into server-component markup is owned by renderi
     frames.sample();
     expect(fr.promise.s).toBe(1);
     expect(frames.frames).toEqual(["loading", "one0"]);
-    expect(page.container.querySelector(`template#pl-${frag}`)).toBeNull();
+    expect(placeholderOf(page.container, frag)).toBeNull();
     expect(invocations.length).toBe(1);
     expect(page.hy.fr.pending()).toBe(false);
     setTick(1);
@@ -138,7 +139,7 @@ describe("G4 — post-done swap into server-component markup is owned by renderi
     // Delivered as far as the ledger is concerned — nothing held, nothing to
     // replay, nothing pending.
     expect(page.hy.fr.pending()).toBe(false);
-    expect(page.container.querySelector(`template#pl-${frag}`)).toBeNull();
+    expect(placeholderOf(page.container, frag)).toBeNull();
     expect(page.container.textContent).toBe("one");
     const serverLi = page.container.querySelector("li")!;
 
@@ -202,7 +203,7 @@ describe("G4 — post-done swap into server-component markup is owned by renderi
     expect(page.revealFragment(frag, "<b>late</b>")).toBe(0);
     expect(fr.promise.s).toBe(1);
     expect(page.container.textContent).toBe("loading");
-    expect(page.container.querySelector(`template#pl-${frag}`)).not.toBeNull();
+    expect(placeholderOf(page.container, frag)).not.toBeNull();
     // Held is still pending: the document may yet deliver it to a claimant.
     expect(page.hy.fr.pending()).toBe(true);
     expect(page.errors).toEqual([]);

@@ -36,7 +36,7 @@ test("a boundary registering after the cut releases through the rejected path", 
   enableHydration();
   container.insertAdjacentHTML("beforeend", rest.replace(scriptRe, ""));
   expect(document.getElementById(key)).not.toBeNull();
-  expect(document.getElementById(`pl-${key}`)).not.toBeNull();
+  expect(container.innerHTML).toContain(`<!--?start name="${key}"-->`);
 
   const hy = (globalThis as any)._$HY;
   Object.defineProperty(document, "readyState", { value: "interactive", configurable: true });

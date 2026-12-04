@@ -43,7 +43,7 @@ function renderGatedFragment(links, options) {
         ctx._currentBoundaryId = null;
         done('<span id="content">content</span>');
       }, 10);
-      return r.ssr`<div><template id="pl-gated"></template><span id="fallback">fallback</span><!--pl-gated--></div>`;
+      return r.ssr`<div><?start name="gated"><span id="fallback">fallback</span><?end name="gated"></div>`;
     }, options)
   );
 }
@@ -104,6 +104,12 @@ describe("streamed fragment stylesheet gate", () => {
     expect(html).toMatch(
       /<script nonce="abc">(?:(?!<\/script>)[\s\S])*document\.addEventListener\("load",\$dfe,!0\);document\.addEventListener\("error",\$dfe,!0\)/
     );
+  });
+
+  it("sends the gate code once, ahead of the first gated link", async () => {
+    const html = await renderGatedFragment(["/a.css", "/b.css"]);
+    expect(html.split("function $dfs(").length).toBe(2);
+    expect(html.indexOf("function $dfe(")).toBeLessThan(html.indexOf('<link rel="stylesheet"'));
   });
 
   it("writes the template after the gate and ahead of its links", async () => {

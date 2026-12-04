@@ -1936,8 +1936,79 @@ describe("SSR Streaming — Asset Discovery", () => {
 // CSS Asset Handling in Streaming
 // ============================================================================
 
+describe("SSR Streaming — the runtime's optional parts", () => {
+  async function stream(content: () => any, nested?: boolean) {
+    const gate = deferred<string>();
+    const inner = deferred<string>();
+    function Async(props: { p: Promise<string>; children?: any }) {
+      const data = createMemo(async () => props.p);
+      return (
+        <span>
+          {data()}
+          {props.children}
+        </span>
+      );
+    }
+    function App() {
+      return (
+        <html>
+          <head>
+            <title>Test</title>
+          </head>
+          <body>
+            {content()}
+            <Loading fallback={<span>Wait</span>}>
+              <Async p={gate.promise}>
+                {nested && (
+                  <Loading fallback={<i>inner</i>}>
+                    <Async p={inner.promise} />
+                  </Loading>
+                )}
+              </Async>
+            </Loading>
+          </body>
+        </html>
+      );
+    }
+    const { chunks } = await collectChunks(() => <App />, {
+      onCompleteShell() {
+        queueMicrotask(() => gate.resolve("gate"));
+        setTimeout(() => inner.resolve("inner"), 5);
+      }
+    });
+    return chunks.join("");
+  }
+
+  test("a page with no svg, math or nested boundary sends neither", async () => {
+    const html = await stream(() => <p>plain</p>);
+    expect(html).toContain("function $dfr(");
+    expect(html).not.toContain("function $dfn(");
+    expect(html).not.toContain("function $dfz(");
+    expect(html).not.toContain("function $dfl(");
+  });
+
+  test("svg markup sends the namespace reparse once", async () => {
+    const html = await stream(() => (
+      <svg>
+        <circle r="1" />
+      </svg>
+    ));
+    expect(html.split("function $dfn(").length).toBe(2);
+    // in the script that runs the first swap
+    const first = html.match(
+      /<script>(?:(?!<\/script>)[\s\S])*\$df\("(?:(?!<\/script>)[\s\S])*<\/script>/
+    )![0];
+    expect(first).toContain("function $dfn(");
+  });
+
+  test("a fragment with a boundary inside sends the list upkeep once", async () => {
+    const html = await stream(() => <p>plain</p>, true);
+    expect(html.split("function $dfz(").length).toBe(2);
+  });
+});
+
 describe("SSR Streaming — CSS Asset Handling", () => {
-  test("REPLACE_SCRIPT includes $dfs and $dfc helper definitions", async () => {
+  test("the runtime leaves out the stylesheet gate when no link is gated", async () => {
     const manifest = {
       "./Comp.tsx": { file: "assets/comp.js" }
     };
@@ -1975,9 +2046,10 @@ describe("SSR Streaming — CSS Asset Handling", () => {
       }
     });
     const streamOutput = chunks.slice(1).join("");
-    expect(streamOutput).toContain("function $dfs(");
-    expect(streamOutput).toContain("function $dfc(");
-    expect(streamOutput).toContain("function $df(");
+    expect(streamOutput).not.toContain("function $dfs(");
+    expect(streamOutput).not.toContain("function $dfc(");
+    // (with the shell, whose placeholder it reads)
+    expect(chunks[0]).toContain("function $df(");
   });
 
   test("pre-flush lazy CSS goes to head and uses $df (not $dfs) at fragment resolution", async () => {
@@ -2875,9 +2947,9 @@ describe("SSR Streaming — Reveal", () => {
 
     expect(full).toContain("B-content");
     // B's slot must be activated, and only after its template streamed.
-    const templateIdx = full.search(/<template id="(\d+)"><div[^>]*>B-content/);
+    const templateIdx = full.search(/<template id="(\d+)"(?: for="\d+")?><div[^>]*>B-content/);
     expect(templateIdx).toBeGreaterThan(-1);
-    const key = full.match(/<template id="(\d+)"><div[^>]*>B-content/)![1];
+    const key = full.match(/<template id="(\d+)"(?: for="\d+")?><div[^>]*>B-content/)![1];
     const activationIdx = full.indexOf(`$dfj(["${key}"])`);
     expect(activationIdx).toBeGreaterThan(templateIdx);
     // A's rejection is serialized so the client error path takes over.
@@ -3018,7 +3090,7 @@ describe("SSR Streaming — Reveal", () => {
       const full = chunks.join("");
       expect(shell).not.toContain("outer caught");
       expect(shell).toContain("fallback-B");
-      const template = full.match(/<template id="(\d+)"><div[^>]*>B-content/);
+      const template = full.match(/<template id="(\d+)"(?: for="\d+")?><div[^>]*>B-content/);
       expect(template).not.toBe(null);
       const activation = [...full.matchAll(/\$dfj\((\[[^\]]*\])\)/g)].find(([, keys]) =>
         JSON.parse(keys).includes(template![1])
@@ -3160,8 +3232,8 @@ describe("SSR Streaming — Reveal", () => {
 
       const { chunks } = await chunksPromise;
       const full = chunks.join("");
-      const key = full.match(/<template id="(\d+)"><div[^>]*>async content/)?.[1];
-      const templateIndex = full.indexOf(`<template id="${key}">`);
+      const key = full.match(/<template id="(\d+)"(?: for="\d+")?><div[^>]*>async content/)?.[1];
+      const templateIndex = full.indexOf(`<template id="${key}"`);
       const activationIndex = full.indexOf(`$dfj(["${key}"])`);
 
       expect(full).toContain("static content");
@@ -3208,7 +3280,7 @@ describe("SSR Streaming — Reveal", () => {
 
     const { chunks } = await chunksPromise;
     const full = chunks.join("");
-    const profileKey = full.match(/<template id="(\d+)"><h1[^>]*>profile/)?.[1];
+    const profileKey = full.match(/<template id="(\d+)"(?: for="\d+")?><h1[^>]*>profile/)?.[1];
     const profileActivationIndex = full.indexOf(`$dfj(["${profileKey}"])`);
     const slowTemplateIndex = full.indexOf(">slow card</p></template>");
 
@@ -3264,13 +3336,13 @@ describe("SSR Streaming — Reveal", () => {
 
     const { chunks } = await chunksPromise;
     const full = chunks.join("");
-    const profileTemplate = full.match(/<template id="(\d+)"><h1[^>]*>profile/)?.[1];
-    const fastTemplate = full.match(/<template id="(\d+)"><p[^>]*>fast card/)?.[1];
-    const slowTemplate = full.match(/<template id="(\d+)"><p[^>]*>slow card/)?.[1];
-    const profileTemplateIndex = full.indexOf(`<template id="${profileTemplate}">`);
+    const profileTemplate = full.match(/<template id="(\d+)"(?: for="\d+")?><h1[^>]*>profile/)?.[1];
+    const fastTemplate = full.match(/<template id="(\d+)"(?: for="\d+")?><p[^>]*>fast card/)?.[1];
+    const slowTemplate = full.match(/<template id="(\d+)"(?: for="\d+")?><p[^>]*>slow card/)?.[1];
+    const profileTemplateIndex = full.indexOf(`<template id="${profileTemplate}"`);
     const profileActivationIndex = full.indexOf(`$dfj(["${profileTemplate}"])`);
     const fastActivationIndex = full.indexOf(`$dfj(["${fastTemplate}"])`);
-    const slowTemplateIndex = full.indexOf(`<template id="${slowTemplate}">`);
+    const slowTemplateIndex = full.indexOf(`<template id="${slowTemplate}"`);
     const slowActivationIndex = full.indexOf(`$dfj(["${slowTemplate}"])`);
 
     expect(profileTemplate).toBeDefined();

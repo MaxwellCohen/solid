@@ -1736,29 +1736,64 @@ function isAttrName(prop: string): boolean {
 //   installed, else swap immediately via $dfr. The runtime installs `_$HY.f`
 //   before global hydration can complete, so an inline (pre-runtime) $df can
 //   never run after `_$HY.done` — the raw path needs no done check.
-// - $dfr(id): the raw swap — replace the `pl-*` marker range with the
+// - $dfr(id): the raw swap — replace the placeholder range with the
 //   template payload, record the reveal in the fragment ledger
-//   (`_$HY.v[id] = 1` — with the `id_fr` declaration the serializer already
+//   (`_$HY.v[id]` — with the `id_fr` declaration the serializer already
 //   writes, this makes "which declared fragments are still outstanding" a
 //   pure record read for the runtime: no promise introspection, no DOM
-//   scan, valid across the pre-boot window; for a rejected fragment's
-//   template, marked `e`, the record is the list of nodes it inserts, which
-//   a client boundary rendering the failure fresh clears, #4287), then announce it as
+//   scan, valid across the pre-boot window; the record is the list of
+//   nodes the swap inserted, which a boundary that cannot claim them yet
+//   renders as they are; for a rejected fragment the list is the server's
+//   outcome, which a boundary rendering the failure fresh clears, #4287;
+//   1 for a fragment the browser patched),
+//   then announce it as
 //   `_$HY.fe(id, parent)` — the parent scopes consumers that need to look
 //   at what just landed (server-component boundaries adopt there) to the
 //   revealed fragment instead of the document. A marker that isn't in the
 //   live DOM yet (it
 //   sits inside a flushed-but-unactivated ancestor template held by a reveal
 //   group) queues the id in `_$HY.dq` for retry instead of dropping the
-//   swap. A missing content template means the swap already ran — that stays
-//   a plain no-op and is never queued, so every trigger runs after its
+//   swap. A missing content template means the swap already ran — that is
+//   never queued, so every trigger runs after its
 //   template is parsed: $df tasks are written after it, and a stylesheet
 //   gate writes the template ahead of its links. The runtime's policy calls
 //   back into $dfr for swaps it approves, so the DOM mechanics exist exactly
 //   once.
-// - $dfl(id): materialize fallback from `pl-*` template content without resolving.
-//   Marker misses queue in `_$HY.dlq`, same reasoning as $dfr.
+// - Declarative patching (`templateFor`): a placeholder is a range,
+//   `<?start name="X">`…fallback…`<?end name="X">`, and a fragment ships as
+//   `<template for>`, so with scripts off a supporting browser patches the
+//   range as it parses. A collapsed slot parks its fallback in a
+//   `<template p>` inside the range. A parser without declarative patching
+//   reads the markers as comments. With scripts on this runtime owns every
+//   swap: $dpi(root) lists each start marker under `root` by id in
+//   the global `$dpm` (a `var`, so a second copy of this script keeps the
+//   list) and, where it is a processing instruction, renames its
+//   `name` to `n`, so a `for` template has no range to patch and waits for
+//   $dfr like any other. It runs over the document when this script loads
+//   and over each payload before it is inserted. $dpl(id) is the
+//   placeholder's start marker while it is in the document (an id not
+//   listed gets one more pass over the document: markup can arrive outside
+//   the parser and this runtime), $dpe(node, id)
+//   says whether a node is its `<?end name="X">`, and $dm(node) is a
+//   marker's text whichever way it parsed.
+//   $dpr(id, clear) is the range of a listed placeholder: its start
+//   marker, its end marker, whether its fallback is parked and the template
+//   that parks it; with `clear` it empties the range and unlists the id.
+//   `hydrate()` reads and removes a placeholder through it, so the runtime
+//   goes out with a shell that has one.
+//   A fragment the browser patched natively all the same (template and
+//   placeholder both gone, no reveal on record) is recorded as revealed.
+// - $dfl(id): show a collapsed slot's parked fallback without resolving
+//   (in GATE_SCRIPT, with the `<Reveal>` group code that calls it).
+//   Marker misses queue in `_$HY.dlq`, same reasoning as $dfr. Inside
+//   <svg>/<math> the parking template is a foreign element with no
+//   `content`: its children are the fallback. Calls `_$HY.fl[id]` when the
+//   client left one (it hydrates the fallback shown) and drops the
+//   `templateFor` patch that shows the same fallback with scripts off, also
+//   on a later call for a fallback already shown.
 // - $dflj(ids): materialize fallback content for every id in the list.
+// - $dfa(id, parent): after a swap, announce it (`_$HY.fe`), apply its held
+//   head updates and drain the queues.
 // - $dfd(): drain both retry queues. Runs after every successful swap or fallback
 //   materialization — the only events that can bring queued markers into the live
 //   document. Content swaps ($df) drain before fallbacks ($dfl) so a settled
@@ -1771,12 +1806,33 @@ function isAttrName(prop: string): boolean {
 //   `data-dfc="<id>"` instead of inline `onload`/`onerror` handlers, which
 //   can't carry a nonce, so a strict `script-src` CSP would block them. Both
 //   events are listened for on `document` in the capture phase (neither
-//   bubbles), installed by this script, which runs before any gated link is
+//   bubbles), installed by GATE_SCRIPT, which goes out before any gated link is
 //   parsed. A link is counted once, even if more than one render's copy of
 //   this script installed a listener in the same document.
+// - $dfz(first, last, nodes): a range a swap replaced is `nodes` now in every
+//   node list that had it (`_$HY.v`, `_$HY.hs`), so a list stays what the
+//   document has. In LISTS_SCRIPT: a page without such a list never sends it.
+// - $dfn(parent, template): the template's content as nodes of `parent`'s
+//   namespace — reparsed through a same-namespace element when the placeholder
+//   sits inside <svg>/<math> (HTML-parsed template content would be HTML
+//   elements there); HTML integration points keep the HTML-parsed content.
+//   The HTML parser reads `<image>` as `<img>`: each one is named `image`
+//   again before the reparse, which keeps `<img>` wherever HTML content is.
+//   Where Trusted Types block the `innerHTML` write, the content goes in as
+//   the template parsed it. In FOREIGN_SCRIPT: a page with no `<svg>` or
+//   `<math>` markup never sends it, and `$dfr` takes the content as parsed.
 // - $dfg(id): group-style gate check; reveals a waiting group once all style counts hit zero.
 // - $dfj(ids): reveal a group in registration order, waiting if any member still has pending styles.
-const REPLACE_SCRIPT = `function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfr(e,n,o,t){if(!(n=document.getElementById(e)))return 0;if(!(o=document.getElementById("pl-"+e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;for(;o&&(8!==o.nodeType||o.nodeValue!=="pl-"+e);)t=o.nextSibling,o.remove(),o=t;t=o.parentNode,(_$HY.v=_$HY.v||{})[e]=n.hasAttribute("e")?[...n.content.childNodes]:1,o.replaceWith(n.content),n.remove(),_$HY.fe(e,t),_$HY.hp&&_$HY.hp[e]&&($dh(_$HY.hp[e]),delete _$HY.hp[e]),$dfd();return 1}function $dfl(e,o,n){if(!(o=document.getElementById("pl-"+e)))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;if(o._$fl)return 1;for(n=o.nextSibling;n;){if(8===n.nodeType&&n.nodeValue==="pl-"+e){o.parentNode&&o.parentNode.insertBefore(o.content.cloneNode(!0),n),o._$fl=1,$dfd();return 1}n=n.nextSibling}return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}function $dfs(e,c,d){(_$HY.sc=_$HY.sc||{})[e]=c,d&&((_$HY.sd=_$HY.sd||{})[e]=1)}function $dfg(e,g,i,k){if(!(g=_$HY.sg&&_$HY.sg[e]))return;for(i=0;i<g.length;i++)if(_$HY.sc&&_$HY.sc[g[i]]>0)return;for(i=0;i<g.length;i++)k=g[i],delete _$HY.sg[k],$df(k)}function $dfc(e){if(--_$HY.sc[e]<=0){delete _$HY.sc[e],_$HY.sg&&_$HY.sg[e]?$dfg(e):!(_$HY.sd&&_$HY.sd[e])&&$df(e);_$HY.sd&&delete _$HY.sd[e]}}function $dfj(e,i,n){for(i=0;i<e.length;i++)if(_$HY.sc&&_$HY.sc[e[i]]>0){for(n=0;n<e.length;n++)(_$HY.sg=_$HY.sg||{})[e[n]]=e;return}for(i=0;i<e.length;i++)$df(e[i])}function $dfe(e,t,k){(t=e.target)&&t.getAttribute&&!t._$dc&&(k=t.getAttribute("data-dfc"))&&(t._$dc=1,$dfc(k))}document.addEventListener("load",$dfe,!0);document.addEventListener("error",$dfe,!0)`;
+const REPLACE_SCRIPT = `var $dpm=$dpm||{};function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfa(e,t,h){_$HY.fe(e,t),(h=_$HY.hp)&&h[e]&&($dh(h[e]),delete h[e]),$dfd()}function $dm(t){return t.nodeType>6&&(t.target?"?"+t.target+" "+t.data:t.data)}function $dpi(r,t,w,m){for(w=document.createTreeWalker(r,192);t=w.nextNode();)(m=/^[?]start n(?:ame)?="(.*)"$/.exec($dm(t)))&&($dpm[m[1]]=t,t.target&&(t.data='n="'+m[1]+'"'))}function $dpl(e,o,r){return(o=$dpm[e])&&o.isConnected?o:r?0:($dpi(document),$dpl(e,0,1))}function $dpe(n,e){return $dm(n)=='?end name="'+e+'"'}function $dpr(e,x,o,n,p,t){if((o=$dpm[e])&&o.isConnected){for(p=n=o.nextSibling;n&&!$dpe(n,e);n=t)t=n.nextSibling,x&&n.remove();return x&&delete $dpm[e],[o,n,p&&"template"==p.localName&&p.hasAttribute("p"),p]}}function $dfr(e,n,o,t,a,c,N){if(!(n=document.getElementById(e)))return!$dpl(e)&&!(_$HY.v&&_$HY.v[e])&&((_$HY.v=_$HY.v||{})[e]=1,$dfa(e),1)||0;if(!(o=$dpl(e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;a=o,o=$dpr(e,1)[1],a.remove(),t=o.parentNode,c=self.$dfn?$dfn(t,n):n.content,$dpi(c),N=[...c.childNodes],self.$dfz&&$dfz(a,o,N),(_$HY.v=_$HY.v||{})[e]=N,o.replaceWith(c),n.remove(),$dfa(e,t);return 1}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}$dpi(document)`;
+// $dfn, written once the page has sent `<svg` or `<math` markup.
+const FOREIGN_SCRIPT = `function $dfn(t,n,c,f,a){if(/xhtml$/.test(t.namespaceURI)||/^(foreignObject|desc|title|annotation-xml|mi|mo|mn|ms|mtext)$/.test(t.localName))return n.content;for(f of n.content.querySelectorAll("img")){c=document.createElement("image");for(a of f.attributes)c.setAttribute(a.name,a.value);f.replaceWith(c)}c=document.createElementNS(t.namespaceURI,t.localName);try{c.innerHTML=n.innerHTML}catch(a){return n.content}f=document.createDocumentFragment();f.append(...c.childNodes);return f}`;
+// $dfz, written once a later swap can change a node list: a fragment with a
+// placeholder inside, or a shell with both a placeholder and a `<!--ph-` span.
+const LISTS_SCRIPT = `function $dfz(a,b,N,m,L,i,j){for(m of[_$HY.v,_$HY.hs])for(L in m)(L=m[L]).splice&&(i=L.indexOf(a))>-1&&(j=L.indexOf(b,i))>-1&&L.splice(i,j-i+1,...N)}`;
+// The stylesheet and reveal-group gate, and collapsed fallbacks ($dfl): written
+// with the first task that needs it ($dfs, $dfj, $dflj), ahead of any gated
+// link.
+const GATE_SCRIPT = `function $dfl(e,r,n,t,p){if(!$dpl(e))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;if(n=(r=$dpr(e))[1])return r[2]&&(p=r[3],(t=document.createDocumentFragment()).append(...(p.content||p).childNodes),p.remove(),$dpi(t),self.$dfz&&$dfz(n,n,[...t.childNodes,n]),n.before(t),(t=_$HY.fl)&&t[e]&&t[e]()),(t=document.querySelector('template[for="'+e+'"]:not([id])'))&&t.remove(),$dfd(),1;return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfs(e,c,d){(_$HY.sc=_$HY.sc||{})[e]=c,d&&((_$HY.sd=_$HY.sd||{})[e]=1)}function $dfg(e,g,i,k){if(!(g=_$HY.sg&&_$HY.sg[e]))return;for(i=0;i<g.length;i++)if(_$HY.sc&&_$HY.sc[g[i]]>0)return;for(i=0;i<g.length;i++)k=g[i],delete _$HY.sg[k],$df(k)}function $dfc(e){if(--_$HY.sc[e]<=0){delete _$HY.sc[e],_$HY.sg&&_$HY.sg[e]?$dfg(e):!(_$HY.sd&&_$HY.sd[e])&&$df(e);_$HY.sd&&delete _$HY.sd[e]}}function $dfj(e,i,n){for(i=0;i<e.length;i++)if(_$HY.sc&&_$HY.sc[e[i]]>0){for(n=0;n<e.length;n++)(_$HY.sg=_$HY.sg||{})[e[n]]=e;return}for(i=0;i<e.length;i++)$df(e[i])}function $dfe(e,t,k){(t=e.target)&&t.getAttribute&&!t._$dc&&(k=t.getAttribute("data-dfc"))&&(t._$dc=1,$dfc(k))}document.addEventListener("load",$dfe,!0);document.addEventListener("error",$dfe,!0)`;
 
 // Head patch runtime, emitted once alongside the first head-patch task:
 // - $dha(ops): apply patch ops to document.head — "t" sets the title (and
@@ -2564,19 +2620,24 @@ export function renderToStream(code, options = {}) {
     // gating); eager (ungrouped, link-free) fragments self-activate with $df.
     // Grouped fragments defer to reveal().
     fragment(key, value, meta) {
+      // What waited on this content follows it, where the content can show
+      // with scripts off (a `for` template, below).
+      const waiting = waitingOn.get(key);
+      waitingOn.delete(key);
+      see(value, true);
       const deferActivation = !!meta.revealGroup;
       const styles = meta.styles;
-      // A rejected fragment's template is marked: its swap lists the nodes
-      // it inserts in the reveal record (`_$HY.v`), for a client boundary
-      // that renders the failure fresh to clear first (#4287).
-      const tpl = `<template id="${key}"${meta.error ? " e" : ""}>${value}</template>`;
+      templated.add(key);
+      // A rejected fragment's template is marked `e` (#4287).
+      const mark = meta.error ? " e" : "";
+      const tpl = `<template id="${key}"${mark}>${value}</template>`;
       for (let i = 0; i < styles.inline.length; i++) {
         buffer.write(renderInlineStyle(styles.inline[i], nonce));
       }
       if (styles.links.length) {
         const styleAttr = nonceAttr(nonce, "style");
-        emitTask(`$dfs("${key}",${styles.links.length},${deferActivation ? 1 : 0})`);
-        // Flush the $dfs gate (and, with the first task, the $dfe listener)
+        emitGateTask(`$dfs("${key}",${styles.links.length},${deferActivation ? 1 : 0})`);
+        // Flush the $dfs gate (and, with the first gate task, the $dfe listener)
         // before the links so their load can't fire ahead of the pending-style
         // registration.
         writeTasks();
@@ -2593,6 +2654,34 @@ export function renderToStream(code, options = {}) {
           );
         }
       } else {
+        // A link-free fragment is a `for` template: scripts off, the
+        // browser patches it in. A rejected one patches in the outcome it
+        // rendered; with none it stays plain and its fallback stays up.
+        // A native patch cannot wait: a fragment its reveal group holds, or
+        // one nested in content not yet written, is held here (with the
+        // `_fr` settle that announces it) and written when it may show.
+        if (context.templateFor && meta.settle && (!meta.error || value)) {
+          const entry = {
+            key,
+            tpl: `<template id="${key}" for="${key}"${mark}>${value}</template>`,
+            plain: tpl,
+            settle: meta.settle,
+            task: !deferActivation,
+            revealed: !deferActivation,
+            deps: waiting ? waiting.deps : []
+          };
+          const ancestor = unwrittenAncestor(key);
+          if (deferActivation || ancestor) {
+            unwritten.set(key, entry);
+            if (ancestor && entry.revealed) ancestor.deps.push(entry);
+            return true;
+          }
+          writeNative(entry.tpl);
+          emitTask(`$df("${key}")`);
+          // Settled by the caller; what waited on this content follows it.
+          flushDeps(entry);
+          return;
+        }
         buffer.write(tpl);
         if (!deferActivation) {
           emitTask(`$df("${key}")`);
@@ -2600,9 +2689,64 @@ export function renderToStream(code, options = {}) {
       }
     },
     // Reveal a set of fragments (registration order). Document behavior:
-    // $dfj task, or $dflj to materialize fallback content instead.
+    // $dfj task, or $dflj to materialize fallback content instead. With
+    // `templateFor`, held fragments go out here as `for` templates, ahead of
+    // their activation, and a collapsed slot's fallback goes out as a patch
+    // that re-opens the range, so a later content patch still finds it.
     reveal(keys, meta) {
-      emitTask(`${meta.fallback ? "$dflj" : "$dfj"}(${JSON.stringify(keys)})`);
+      if (meta.fallback) {
+        for (const key of keys) {
+          const fallback = collapsedFallbacks.get(key);
+          if (!fallback) continue;
+          collapsedFallbacks.delete(key);
+          const html = fallback();
+          if (html === undefined) continue;
+          const entry = {
+            tpl: `<template for="${key}"><?start name="${key}">${html}<?end name="${key}"></template>`,
+            slot: key,
+            deps: []
+          };
+          const ancestor = unwrittenAncestor(key, true);
+          ancestor ? ancestor.deps.push(entry) : commitNative(entry);
+        }
+        // After the patches: with scripts on `$dfl` shows each fallback from
+        // its placeholder and drops the patch.
+        emitGateTask(`$dflj(${JSON.stringify(keys)})`);
+        return;
+      }
+      const now = [];
+      const live = [];
+      for (const key of keys) {
+        const entry = unwritten.get(key);
+        if (!entry) {
+          // A boundary that never got a template (one in a fallback its
+          // slot's content replaced) has nothing to reveal; $dfr would read
+          // the missing template as a native patch and announce it.
+          if (templated.has(key) || !context.templateFor) live.push(key);
+          continue;
+        }
+        if (entry.revealed) continue;
+        entry.revealed = true;
+        const ancestor = unwrittenAncestor(key);
+        if (ancestor) {
+          // Its placeholder is not in the document yet: activate it on its
+          // own once the enclosing content lands.
+          entry.task = true;
+          ancestor.deps.push(entry);
+        } else {
+          now.push(entry);
+          live.push(key);
+        }
+      }
+      for (const entry of now) {
+        unwritten.delete(entry.key);
+        writeNative(entry.tpl);
+      }
+      if (live.length) emitGateTask(`$dfj(${JSON.stringify(live)})`);
+      for (const entry of now) {
+        entry.settle();
+        flushDeps(entry);
+      }
     },
     // A late-registered asset while streaming. Document behavior: style links
     // are handled per-fragment (see fragment()); modules preload immediately;
@@ -2721,6 +2865,7 @@ export function renderToStream(code, options = {}) {
   // no shell. Both consumers' flush loops call this again once they resolve.
   const flushEnd = () => {
     if (!registry.size && !holds && !rootHoles) {
+      releaseUnwritten();
       serializeRootAssets();
       queue(() =>
         queue(() => {
@@ -2948,6 +3093,8 @@ export function renderToStream(code, options = {}) {
     if (tasks.length && !completed && firstFlushed) {
       buffer.write(`<script${nonceAttr(nonce, "script")}>${tasks}</script>`);
       tasks = "";
+      disarmed ||= runtimeQueued;
+      runtimeQueued = false;
     }
     timer = null;
   };
@@ -2960,12 +3107,141 @@ export function renderToStream(code, options = {}) {
   let completed = false;
   let shellCompleted = false;
   let scriptFlushed = false;
+  // The runtime's `$dpi` pass has run over the shell's body: written with
+  // the shell's own tasks it can load in `<head>`, ahead of every range.
+  let disarmed = false;
+  // The runtime is among the tasks not yet written.
+  let runtimeQueued = false;
   let headStyles;
   const revealGroups = new Map();
+  // `templateFor` patches not yet written (see the sink's fragment()):
+  // reveal-grouped fragments awaiting their group, and anything nested in
+  // content still held. Insertion order is stream order.
+  const unwritten = new Map();
+  // Fragments whose content template went (or will go) into the stream.
+  const templated = new Set();
+  // A collapsed slot's plain fallback markup, for the patch that shows it.
+  const collapsedFallbacks = new Map();
+  // Patches waiting on a fragment that has not settled yet (a collapsed
+  // slot's fallback inside a pending boundary), keyed by that fragment.
+  const waitingOn = new Map();
+  // Fragments that settled into the shell or into an enclosing fragment's
+  // content: they have no placeholder left to patch a fallback into.
+  const inlined = new Set();
+  // Before the shell is out nothing can be written after it: patches wait.
+  let beforeShell = null;
+  // What a patch for `key` has to go out after, if anything: the closest
+  // enclosing fragment whose content is not in the stream yet — held here,
+  // or still pending (its placeholder for `key` is not in the document).
+  const unwrittenAncestor = (key, pending) => {
+    let found;
+    let at = 0;
+    // (A boundary in a held fragment's fallback shares its id prefix, and
+    // its placeholder is in the document: only the content's are held.)
+    for (const [k, entry] of unwritten)
+      if (
+        k.length < key.length &&
+        k.length > at &&
+        key.startsWith(k) &&
+        entry.plain.includes(`<?start name="${key}">`)
+      )
+        ((found = entry), (at = k.length));
+    if (pending)
+      for (const k of registry.keys())
+        if (k.length < key.length && k.length > at && key.startsWith(k)) {
+          let holder = waitingOn.get(k);
+          if (!holder) waitingOn.set(k, (holder = { deps: [] }));
+          ((found = holder), (at = k.length));
+        }
+    if (!found && !firstFlushed) found = beforeShell ||= { deps: [] };
+    return found;
+  };
+  // With scripts on `$df` owns the swap, so the runtime (and its `$dpi`
+  // pass) goes ahead of the first `for` template: the browser would patch
+  // that fragment past the reveal policy otherwise.
+  const writeNative = tpl => {
+    if (!disarmed && !noScripts) {
+      // Queued tasks that carry the runtime go first.
+      runtimeQueued && writeTasks();
+      if (!disarmed)
+        buffer.write(
+          `<script${nonceAttr(nonce, "script")}>${scriptFlushed ? "$dpi(document)" : REPLACE_SCRIPT}</script>`
+        );
+      scriptFlushed = disarmed = true;
+    }
+    buffer.write(tpl);
+  };
+  const commitNative = entry => {
+    // A fallback patch held for the shell whose slot settled in the
+    // meantime: its content was inlined, there is no fallback to show.
+    if (entry.slot && inlined.has(entry.slot)) return;
+    if (entry.key) unwritten.delete(entry.key);
+    writeNative(entry.tpl);
+    if (entry.task) emitTask(`$df("${entry.key}")`);
+    entry.settle && entry.settle();
+    flushDeps(entry);
+  };
+  // The patches waiting on pending fragment `key` wait on `to` instead: the
+  // fragment its content was spliced into, or (no `to`) the shell.
+  const rehome = (key, to) => {
+    inlined.add(key);
+    const waiting = waitingOn.get(key);
+    if (!waiting) return;
+    waitingOn.delete(key);
+    let holder = to ? waitingOn.get(to) : (beforeShell ||= { deps: [] });
+    if (!holder) waitingOn.set(to, (holder = { deps: [] }));
+    holder.deps.push(...waiting.deps);
+  };
+  const flushDeps = entry => {
+    const deps = entry.deps;
+    entry.deps = [];
+    for (const dep of deps) commitNative(dep);
+  };
+  // The render is complete with patches still held: their group can no
+  // longer release them (its slots all settled), so they go out as plain
+  // templates — what the client would have had all along — and settle.
+  const releaseUnwritten = () => {
+    if (!unwritten.size) return;
+    const entries = [...unwritten.values()];
+    unwritten.clear();
+    const released = new Set();
+    const release = entry => {
+      if (released.has(entry)) return;
+      released.add(entry);
+      if (entry.plain) buffer.write(entry.plain);
+      // (Activated on its own: it waits in the runtime's queue for the
+      // content its placeholder is in.)
+      if (entry.task) emitTask(`$df("${entry.key}")`);
+      entry.settle && entry.settle();
+      for (const dep of entry.deps) release(dep);
+      entry.deps = [];
+    };
+    for (const entry of entries) release(entry);
+  };
   let timer = null;
+  // What the markup sent so far needs from the runtime's optional parts.
+  let foreign = 0;
+  let lists = 0;
+  const see = (html, fragment) => {
+    foreign ||= /<(svg|math)\b/i.test(html) ? 1 : 0;
+    lists ||= html.includes("<?start name=") && (fragment || html.includes("<!--ph-")) ? 1 : 0;
+  };
+  const extras = () => {
+    let s = "";
+    if (foreign === 1) ((foreign = 2), (s += ";" + FOREIGN_SCRIPT));
+    if (lists === 1) ((lists = 2), (s += ";" + LISTS_SCRIPT));
+    return s;
+  };
   const emitTask = task => {
-    pushTask(`${task}${!scriptFlushed ? ";" + REPLACE_SCRIPT : ""}`);
+    // The runtime first: its pass lists the placeholders a task looks up.
+    pushTask(`${scriptFlushed ? "" : REPLACE_SCRIPT + ";"}${task}${extras()}`);
+    runtimeQueued ||= !scriptFlushed;
     scriptFlushed = true;
+  };
+  let gateFlushed = false;
+  const emitGateTask = task => {
+    emitTask(gateFlushed ? task : `${task};${GATE_SCRIPT}`);
+    gateFlushed = true;
   };
   function resolveRevealKeys(groupOrKeys, release, consume) {
     if (Array.isArray(groupOrKeys)) return groupOrKeys.slice();
@@ -2989,7 +3265,7 @@ export function renderToStream(code, options = {}) {
   let parkedInlines = null;
   // `splices`: how the fragment's settled children went into `value`.
   function inlineFragment(key, value, splices) {
-    if (rootHoles && !html.includes(`<template id="pl-${key}">`)) {
+    if (rootHoles && placeholderAt(html, key) === -1) {
       (parkedInlines ||= new Map()).set(key, { value, splices });
     } else {
       if (splices) shellEdits.push(...splices);
@@ -3016,7 +3292,7 @@ export function renderToStream(code, options = {}) {
   function shellFind(markup) {
     if (typeof html !== "string") return;
     const now = shellText(markup);
-    if (!now.includes(" _hk=") && !now.includes('<template id="pl-')) return;
+    if (!now.includes(" _hk=") && !/<\?start name=|<template id="pl-/.test(now)) return;
     const at = html.indexOf(now);
     if (at >= 0 && html.indexOf(now, at + 1) < 0) return now;
   }
@@ -3043,6 +3319,9 @@ export function renderToStream(code, options = {}) {
   sharedConfig.context = context = {
     async: true,
     nonce: options.nonce,
+    // Declarative patching (`<?start>`/`<template for>`) is the document face's
+    // wire format; frame streams have their own transport.
+    templateFor: !(options.sink && options.sink.fragment),
     // Which face this render is: a document (the default emission) or a
     // frame stream (`options.sink`). Read by the server runtime's dev check
     // on undeclared unbounded sources, which only a document render pays for.
@@ -3186,6 +3465,8 @@ export function renderToStream(code, options = {}) {
     ssr: ssr,
     registerFragment(key, options) {
       const revealGroup = options && options.revealGroup;
+      if (context.templateFor && options && options.fallback)
+        collapsedFallbacks.set(key, options.fallback);
       if (revealGroup) {
         let group = revealGroups.get(revealGroup);
         if (!group) {
@@ -3281,6 +3562,7 @@ export function renderToStream(code, options = {}) {
             parent.children ||= {};
             parent.children[key] = value !== undefined ? value : "";
             if (splices && !error) (parent.splices ||= []).push(...splices);
+            rehome(key, parentKey);
             serializeFragmentAssets(key, tracking.boundaryModules, context);
             propagateBoundaryStyles(key, parentKey, tracking);
             // The parent is the boundary that actually flushes; head
@@ -3298,6 +3580,7 @@ export function renderToStream(code, options = {}) {
               queue(() =>
                 inlineFragment(key, value !== undefined ? value : "", error ? undefined : splices)
               );
+              rehome(key);
               serializeFragmentAssets(key, tracking.boundaryModules, context);
               item.resolve(error);
             } else {
@@ -3327,9 +3610,19 @@ export function renderToStream(code, options = {}) {
                 revealGroup,
                 error: error
                   ? ssrSanitizeError(error, null, undefined, undefined, errorScope)
-                  : error
-              });
-              item.resolve(error);
+                  : error,
+                // A sink that holds the fragment back (a `templateFor`
+                // patch waiting on its reveal group, or on the content it
+                // is nested in) settles it when the template goes out, so
+                // the client never reads a settled fragment whose template
+                // is not in the document.
+                settle: () => item.resolve(error)
+              }) !== true
+                ? item.resolve(error)
+                : // The completion check still runs, at the depth
+                  // `item.resolve` reaches it: a fragment whose group never
+                  // releases it goes out at the end (releaseUnwritten).
+                  queue(() => queue(() => queue(flushEnd)));
             }
           }
         }
@@ -3506,7 +3799,7 @@ export function renderToStream(code, options = {}) {
     }
     if (parkedInlines) {
       for (const [key, { value, splices }] of parkedInlines) {
-        if (!html.includes(`<template id="pl-${key}">`)) continue;
+        if (placeholderAt(html, key) === -1) continue;
         if (splices) shellEdits.push(...splices);
         shellEdit(s => replacePlaceholder(s, key, value));
         parkedInlines.delete(key);
@@ -3574,6 +3867,12 @@ export function renderToStream(code, options = {}) {
     // AND arrives separately through `sink.asset`. Consume them inside this
     // call (the document sink splices the head synchronously) — a sink that
     // stores the meta and re-reads it later sees late entries twice.
+    // `hydrate()` reads a placeholder through the runtime, and can run
+    // before the first fragment's task.
+    if (!scriptFlushed && context.templateFor && html.includes("<?start name=")) {
+      pushTask(REPLACE_SCRIPT);
+      scriptFlushed = true;
+    }
     sink.shell(html, {
       preloads: tracking.emittedAssets,
       preloadLinks: tracking.preloadLinks,
@@ -3582,6 +3881,16 @@ export function renderToStream(code, options = {}) {
       head
     });
     tasks = "";
+    runtimeQueued = false;
+    if (beforeShell) {
+      const held = beforeShell;
+      beforeShell = null;
+      const shown = held.deps.filter(e => e.slot && !inlined.has(e.slot)).map(e => e.slot);
+      flushDeps(held);
+      // Their `$dflj` went with the shell's tasks, ahead of these patches:
+      // again after them, it drops them.
+      if (shown.length) emitGateTask(`$dflj(${JSON.stringify(shown)})`);
+    }
     onCompleteShell &&
       onCompleteShell({
         write(v) {
@@ -3756,10 +4065,13 @@ export function renderToStream(code, options = {}) {
               });
             }
           );
+          see(tmp);
           buffer.write(tmp);
           // Shell TTFB is never deferred — flush the handoff synchronously.
           buffer.flush();
           firstFlushed = true;
+          // (Tasks queued behind the shell: a held patch's `$dflj`.)
+          writeTasks();
           if (completed) {
             dispose();
             writable.end();
@@ -3905,10 +4217,13 @@ export function renderToStream(code, options = {}) {
             if (claim()) return abandon();
             const sink = guardSink(w);
             buffer = writable = coalesceWrites(sink.write, sink.end);
+            see(tmp);
             buffer.write(tmp);
             // Shell TTFB is never deferred — flush the handoff synchronously.
             buffer.flush();
             firstFlushed = true;
+            // (Tasks queued behind the shell: a held patch's `$dflj`.)
+            writeTasks();
             if (completed) {
               dispose();
               writable.end();
@@ -6384,14 +6699,18 @@ function waitForFragments(registry, key) {
   return false;
 }
 
+// A placeholder is a `templateFor` range (`<?start name>` to `<?end name>`)
+// or, in a frame stream, a `pl-*` template to its `<!--pl-X-->`.
+function placeholderAt(html, key) {
+  const range = html.indexOf(`<?start name="${key}">`);
+  return range === -1 ? html.indexOf(`<template id="pl-${key}">`) : range;
+}
+
 function replacePlaceholder(html, key, value) {
-  const marker = `<template id="pl-${key}">`;
-  const close = `<!--pl-${key}-->`;
-
-  const first = html.indexOf(marker);
+  const first = placeholderAt(html, key);
   if (first === -1) return html;
-  const last = html.indexOf(close, first + marker.length);
-
+  const close = html[first + 1] === "?" ? `<?end name="${key}">` : `<!--pl-${key}-->`;
+  const last = html.indexOf(close, first);
   return html.slice(0, first) + value + html.slice(last + close.length);
 }
 

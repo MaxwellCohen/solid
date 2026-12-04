@@ -274,6 +274,18 @@ interface SharedConfig {
   boundaryScopes?: Map<string, { registry?: Map<string, object>; gather?: (key: string) => void }>;
   captureBoundaryScope?: (id: string) => void;
   cleanupFragment?: (id: string) => void;
+  /**
+   * Client: the server nodes a boundary that cannot claim yet stands in for
+   * (the span its content was marked with, or what its fragment's swap
+   * inserted), set by the DOM runtime's `hydrate()`.
+   */
+  holdPlace?: (id: string) => any;
+  /**
+   * Client: a streamed fragment's placeholder in the document, set by the DOM
+   * runtime's `hydrate()`: its start marker, its end marker, whether its
+   * fallback is parked, and the template that parks it.
+   */
+  fragmentRange?: (id: string) => [lead: any, end: any, parked: boolean, park?: any] | undefined;
   loadModuleAssets?: (mapping: Record<string, string>) => Promise<void> | undefined;
   completed?: WeakSet<object> | null;
   events?: any[] | null;

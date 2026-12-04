@@ -156,6 +156,8 @@ type SharedConfig = {
   boundaryScopes?: Map<string, { registry?: Map<string, object>; gather?: (key: string) => void }>;
   captureBoundaryScope?: (id: string) => void;
   cleanupFragment?: (id: string) => void;
+  holdPlace?: (id: string) => any;
+  fragmentRange?: (id: string) => [lead: any, end: any, parked: boolean, park?: any] | undefined;
   loadModuleAssets?: (mapping: Record<string, string>) => Promise<void> | undefined;
   registry?: Map<string, object>;
   completed?: WeakSet<object> | null;
@@ -1547,7 +1549,7 @@ function lazyHydrationLookup<T>(
       );
     return () => component as T;
   }
-  if (!comp && moduleUrl) {
+  if (!comp && moduleUrl && isClaiming()) {
     // moduleUrl present means the bundler transform ran, so the server
     // must have registered this position. A miss is a broken preload — the
     // server never filed a client entry under this id, or filed it under a
@@ -2394,6 +2396,13 @@ function resumeBoundaryHydration(
   // client-gated nodes the resume created compute in the flush below). A
   // claiming resume turns it on for its window alone.
   _hydratingValue = false;
+  // Rendered fresh over the server markup this boundary held: its span list
+  // is that markup as the document has it now (later swaps under it
+  // included), where the slot's own record of it may be older.
+  const hy = (globalThis as any)._$HY;
+  // (`x`: the span's elements with no key, which no slot tracks.)
+  const span = !shouldHydrate && hy?.hs?.[id];
+  if (span) for (const n of [...span, ...(span.x || [])]) n.remove();
   shouldHydrate
     ? // A late resume claims against the root this boundary registered under
       // (the captured `scope`), its subtree the snapshot and live scope for
@@ -2417,6 +2426,14 @@ function resumeBoundaryHydration(
       // the registry) computes.
       servedPass(set, shouldHydrate === 0 && o)();
   flush();
+  // A fresh render takes out server markup whose boundaries never hydrate
+  // to drop their lists (those under this one): any list left with no node
+  // in the document only keeps nodes alive.
+  if (!shouldHydrate)
+    for (const m of [hy?.v, hy?.hs])
+      for (const k in m)
+        m[k].concat?.(m[k].x || []).some((n: Node) => n.isConnected) === false &&
+          (m === hy.v ? (m[k] = 1) : delete m[k]);
   checkHydrationComplete();
 }
 
@@ -2491,8 +2508,8 @@ function initBoundaryResume(
 // === The document fragment ledger (one reveal owner) ===
 //
 // The streaming layer's inline script owns only the parse-time swap
-// MECHANICS ($dfr: replace the `pl-*` range with the template payload, then
-// record the reveal as `_$HY.v[id] = 1`); this module owns the reveal
+// MECHANICS ($dfr: replace the placeholder range with the template payload, then
+// record the reveal in `_$HY.v[id]`); this module owns the reveal
 // POLICY, and it answers every "what may the document still deliver?"
 // question from records rather than DOM scans. The ledger's states:
 //
@@ -2511,7 +2528,7 @@ function initBoundaryResume(
 // runtime uses via `_$HY.h`). enableServerComponentHydration() publishes the
 // ledger as `_$HY.fr` ({ pending, subscribe }) so integrations (the frames
 // client's document adoption) share this one answer instead of scanning for
-// `pl-*` templates or patching `_$HY.fe` themselves — published from the
+// placeholders or patching `_$HY.fe` themselves — published from the
 // integration's install, since nothing else reads it.
 //
 // Policy: while global hydration is still in progress, swaps proceed —
@@ -2529,8 +2546,8 @@ function initBoundaryResume(
 // component's element has no client boundary at all — its producer ran on
 // the server — and its fragment is the component's content whether or not
 // a client has adopted the element yet. An integration that owns ranges of
-// server markup wholesale installs `_$HY.fa(placeholder)`, a predicate over
-// the fragment's `pl-*` template; a post-done swap it owns proceeds. Nothing
+// server markup wholesale installs `_$HY.fa(element)`, a predicate over
+// the element the fragment's placeholder is in; a post-done swap it owns proceeds. Nothing
 // is ever held inside an owned range, so there is no claim to retire and no
 // replay: disposal is geometry — a disposed range leaves the document, its
 // placeholder with it, and a swap aimed at it is held like any other.
@@ -2565,8 +2582,22 @@ function fragmentPolicy(id: string) {
 // owning range disposed) is nobody's: the swap holds.
 function ownedFragment(id: string) {
   const hy = (globalThis as any)._$HY;
-  const pl = document.getElementById("pl-" + id);
-  return !!(pl && hy.fa && hy.fa(pl));
+  // (A marker has no `closest`: its parent stands in. The runtime's lookup
+  // finds a marker that arrived outside the parser.)
+  const el = ((globalThis as any).$dpl?.(id) || placeholder(id))?.parentNode;
+  return !!(el && el.closest && hy.fa && hy.fa(el));
+}
+
+// A fragment's placeholder in the document: the start marker the inline
+// runtime listed (`$dpm`). A runtime that keeps no list is an older
+// `@solidjs/web`'s (its peer range allows this `solid-js`), which swaps
+// `pl-ID` templates.
+function placeholder(
+  id: string,
+  m = (globalThis as any).$dpm,
+  p = m ? m[id] : document.getElementById("pl-" + id)
+) {
+  return p && p.isConnected && p;
 }
 
 // A held swap replays the moment its boundary shows up — BEFORE any of the
@@ -2609,7 +2640,7 @@ function claimFragment(id: string) {
  * the last reveal of a page never flipped `pending()` false, and a waiter
  * released on exhaustion waited forever.
  *
- * Content whose `pl-*` placeholder range is GONE can never swap either
+ * Content whose placeholder range is GONE can never swap either
  * (#2978, secondary defect): a frame refetch that morphs over the region
  * removes the placeholder, and the swap has nowhere to land — the stale
  * content template alone must not keep the ledger reading "in flight" for
@@ -2624,7 +2655,7 @@ function fragmentPending(hy: any, id: string): boolean {
 }
 
 /**
- * A settled declaration whose swap can no longer land: the `pl-*` placeholder
+ * A settled declaration whose swap can no longer land: the placeholder
  * is still in the document (so $df never ran and the content wasn't inlined)
  * but no content template exists and none is coming (`.s` is set — the
  * resolving chunk already executed). This is the SUPERSEDED fragment shape:
@@ -2635,18 +2666,18 @@ function fragmentSuperseded(id: string): boolean {
   const hy = (globalThis as any)._$HY;
   if (hy && hy.v && hy.v[id]) return false;
   if (document.getElementById(id)) return false;
-  return !!document.getElementById("pl-" + id);
+  return !!placeholder(id);
 }
 
 /**
  * A settled declaration whose swap has not run yet: its content template and
- * `pl-*` placeholder are both still in the document. `$dfs` holds a swap like
+ * placeholder are both still in the document. `$dfs` holds a swap like
  * this until its stylesheets load, well after the `_fr` ref settles.
  */
 function fragmentParked(id: string): boolean {
   const hy = (globalThis as any)._$HY;
   if (hy && hy.v && hy.v[id]) return false;
-  return !!document.getElementById(id) && !!document.getElementById("pl-" + id);
+  return !!document.getElementById(id) && !!placeholder(id);
 }
 
 function whenRevealed(id: string, cb: () => void) {
@@ -2934,10 +2965,21 @@ function hydratedCreateLoadingBoundary<T, U>(
   if (!sharedConfig.hydrating || noHydrationId()) return coreLoadingBoundary(fn, fallback, options);
 
   let settledSerializationResumeQueued = false;
+  const hold = (id: string) => sharedConfig.holdPlace?.(id);
+  // A list keeps its nodes alive: it goes once the boundary claims, or with
+  // the boundary.
+  const drop = (id: string, hy = (globalThis as any)._$HY) => {
+    if (hy?.v?.[id]) hy.v[id] = 1;
+    if (hy?.hs) delete hy.hs[id];
+  };
+  // The whole range, so a reorder moves it and a removal takes it.
+  const ranged = (id: string, range = sharedConfig.fragmentRange?.(id)) =>
+    range ? [range[0], range[2] ? range[3] : fallback(), range[1]] : fallback();
 
   return coreMemo(() => {
     const o = getOwner()!;
     const id = o.id!;
+    onCleanup(() => isDisposed(o) && drop(id));
 
     const assetPromise = sharedConfig.hydrating ? boundaryAssets(id) : undefined;
 
@@ -2961,12 +3003,13 @@ function hydratedCreateLoadingBoundary<T, U>(
           settledSerializationResumeQueued = true;
           const [, resume] = initBoundaryResume(o, id);
           scheduleResumeAfterAssets(id, resume, assetPromise);
-          return undefined;
+          return hold(id);
         }
         // Already settled: the server rendered content and it is in the DOM.
         // Hydrate straight through — the fallback only hydrates when it is
         // actually showing. Rendering it here would create phantom client DOM
         // and poison insert's node bookkeeping (#2801 bug 1).
+        drop(id);
         return coreLoadingBoundary(fn, fallback, options);
       }
       if (p) {
@@ -3036,6 +3079,7 @@ function hydratedCreateLoadingBoundary<T, U>(
         // create phantom client DOM and poison insert's node bookkeeping
         // (#2801 bug 1).
         sharedConfig.gather?.(id);
+        drop(id);
         return coreLoadingBoundary(fn, fallback, options);
       }
 
@@ -3057,7 +3101,7 @@ function hydratedCreateLoadingBoundary<T, U>(
         // straight through here claims keys the document never emitted (the
         // welcome/status mid-stream ticker miss).
         waitAndResume(1, () => resume(false), assetPromise);
-        return fallback();
+        return ranged(id);
       }
 
       if (s === 1 || s === 2) {
@@ -3075,7 +3119,7 @@ function hydratedCreateLoadingBoundary<T, U>(
           return undefined;
         }
         scheduleResumeAfterAssets(id, resume, assetPromise);
-        return undefined;
+        return hold(id);
       }
 
       // The fragment is still streaming, and global hydration may already
@@ -3089,13 +3133,17 @@ function hydratedCreateLoadingBoundary<T, U>(
       const hy = (globalThis as any)._$HY;
       // Revealed ahead of its `_fr` settlement (two scripts on the wire; an
       // async entry can run between them, #4074): the fallback is gone and
-      // the content is in the DOM, so render nothing until the resume
+      // the content is in the DOM, so hold its place until the resume
       // adopts it.
       const revealed = hy.v?.[id];
+      // Set once the boundary has resumed at its swap and registered again:
+      // the settlement is that registration's to answer.
+      let resumed = false;
       waitAndResume(
         fr,
         shouldHydrate =>
-          shouldHydrate
+          resumed ||
+          (shouldHydrate
             ? whenRevealed(id, () => {
                 // A fragment can be the first to carry the boundary's
                 // module map (its content rendered after the shell
@@ -3106,22 +3154,45 @@ function hydratedCreateLoadingBoundary<T, U>(
                 const assets = boundaryAssets(id);
                 assets ? waitAndResume(true, resume, assets) : resume(true);
               })
-            : // Rendered fresh. A rejected fragment swapped in over the
-              // claimed fallback left its nodes — the server's outcome for
-              // the failure, which `$dfr` lists in the reveal record
-              // (#4287) — beside the range the fresh render takes: clear
-              // them first.
-              (revealed || hy.v?.[id]?.forEach?.((n: ChildNode) => n.remove()),
-              IS_OBSERVE
-                ? recover(id, registeredAt, () => resume(shouldHydrate))
-                : resume(shouldHydrate)),
+            : IS_OBSERVE
+              ? recover(id, registeredAt, () => resume(shouldHydrate))
+              : resume(shouldHydrate)),
         assetPromise,
         // A rejection (the server's, or the stream cut short) resumes with 0:
         // the fresh render adopts what the server sent (resumeBoundaryHydration).
         0,
         fragmentAbort(id)
       );
-      return revealed ? undefined : fallback();
+      if (revealed) return hold(id);
+      // The swap takes the range this boundary shows out of the document, so
+      // the boundary resumes at the swap, not at the settlement the wire
+      // delivers after it: unsettled, the resume holds the content's place.
+      // (It runs inside the inline runtime's swap: an error the resume does
+      // not catch must not stop the runtime, and is thrown from a microtask.)
+      const again = () => {
+        off();
+        resumed = true;
+        settledSerializationResumeQueued = false;
+        try {
+          resume(true);
+        } catch (err) {
+          queueMicrotask(() => {
+            throw err;
+          });
+        }
+      };
+      // (Only a swap that lists its nodes: there is nothing else to hold.)
+      const off = subscribeFragments(swapped => swapped === id && hy.v?.[id]?.splice && again());
+      onCleanup(off);
+      const range = sharedConfig.fragmentRange?.(id);
+      // A collapsed slot's fallback is parked in its placeholder; the
+      // boundary hydrates it once the inline runtime shows it (`$dfl`
+      // calls `_$HY.fl[id]`).
+      if (range && range[2]) {
+        (hy.fl ||= {})[id] = again;
+        onCleanup(() => delete hy.fl[id]);
+      }
+      return ranged(id, range);
     }
 
     if (assetPromise && !sharedConfig.has!(id)) {
@@ -3133,8 +3204,9 @@ function hydratedCreateLoadingBoundary<T, U>(
           resume(false);
         }
       );
-      return undefined;
+      return hold(id);
     }
+    drop(id);
     return coreLoadingBoundary(fn, fallback, options);
   }) as unknown as Accessor<T | U>;
 }

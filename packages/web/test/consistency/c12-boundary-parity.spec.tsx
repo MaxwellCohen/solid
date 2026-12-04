@@ -31,6 +31,7 @@ import {
   frameHtml,
   freshFid,
   placeholderHtml,
+  placeholderOf,
   quiesce,
   slotRange,
   watchFrames,
@@ -128,7 +129,7 @@ describe("C12 — boundary parity at claim", () => {
     expect(fr.promise.s).toBe(1);
     expect(frames.frames).toEqual(["loading", "one"]);
     expect(page.container.querySelector("i")).toBeNull();
-    expect(page.container.querySelector(`template#pl-${frag}`)).toBeNull();
+    expect(placeholderOf(page.container, frag)).toBeNull();
     expect(invocations.length).toBe(1);
     expect(fetches).toEqual([]);
     expect(page.hy.fr.pending()).toBe(false);
@@ -315,7 +316,7 @@ describe("C12 — boundary parity at claim", () => {
     frames.sample();
     expect(fr.promise.s).toBe(1);
     expect(frames.frames).toEqual(["loading", "one"]);
-    expect(page.container.querySelector(`template#pl-${frag}`)).toBeNull();
+    expect(placeholderOf(page.container, frag)).toBeNull();
     expect(invocations.length).toBe(1);
     expect(fetches).toEqual([]);
     expect(page.hy.fr.pending()).toBe(false);
