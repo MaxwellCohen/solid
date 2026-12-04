@@ -2610,25 +2610,16 @@ export function hydrate(code, element, options = {}) {
         ((n = nodes[i]).isConnected && n.nodeValue !== "!$") || nodes.splice(i, 1);
     return nodes;
   };
-  // A range marker's text, whichever way it parsed (a processing
-  // instruction, or the comment a parser without them reads).
-  const marker = n => n.nodeType > 6 && (n.target ? "?" + n.target + " " + n.data : n.nodeValue);
-  // Each placeholder's start marker is listed by id (as the inline runtime's
-  // `$dpi` lists it, here in case it has not run yet), and the span markers
-  // come out before anything claims, so positions are the server's. An
-  // element with no key is never claimed (`<NoHydration>`): it stays
-  // untracked, as it would without a wait, and is listed apart (`x`) for a
-  // fresh render to take.
+  // The span markers come out before anything claims, so positions are the
+  // server's. An element with no key is never claimed (`<NoHydration>`): it
+  // is listed apart (`x`) for a fresh render to take.
   const spans = roots => {
     const open = {},
       done = [],
       visit = n => {
-        let m = /^\?start n(?:ame)?="(.*)"$/.exec(marker(n)),
-          c,
+        const m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
+        let c = m && open[m[2]],
           l;
-        if (m) return ((globalThis.$dpm ||= {})[m[1]] = n);
-        m = /^(\/?)ph-(.+)/.exec(n.nodeValue);
-        c = m && open[m[2]];
         if (!m) return;
         if (!m[1]) open[m[2]] = n;
         else if (c) {
@@ -2641,40 +2632,32 @@ export function hydrate(code, element, options = {}) {
             ).push(c);
         }
       };
-    for (const r of roots)
-      if (r.nodeType > 6) visit(r);
-      else for (let w = document.createTreeWalker(r, 192), n; (n = w.nextNode()); ) visit(n);
+    for (const r of roots) {
+      visit(r);
+      for (let w = document.createTreeWalker(r, 128), n; (n = w.nextNode()); ) visit(n);
+    }
     done.forEach(n => n.remove());
   };
   spans([element]);
   // A swap's spans are listed before the swap is announced.
-  if (!(hy.fe && hy.fe._$s)) {
+  if (!hy.fe._$s) {
     const fe = hy.fe;
     (hy.fe = (id, parent) => {
       const swapped = hy.v && hy.v[id];
       swapped && swapped.splice && spans(swapped);
-      fe && fe(id, parent);
+      fe(id, parent);
     })._$s = 1;
   }
-  // A placeholder: its start marker, its end marker, whether its fallback
-  // is still parked, and the template that parks it.
-  sharedConfig.fragmentRange = id => {
-    let lead = globalThis.$dpm && globalThis.$dpm[id],
-      end = lead;
-    if (!lead || !lead.isConnected) return;
-    while ((end = end.nextSibling) && marker(end) !== `?end name="${id}"`);
-    const park = lead.nextSibling;
-    return [lead, end, !!park && park.localName === "template" && park.hasAttribute("p"), park];
-  };
+  // The inline runtime owns a placeholder's range (`$dpr`); its list takes
+  // the markers under this root in case it loaded ahead of them.
+  globalThis.$dpi && globalThis.$dpi(element);
+  sharedConfig.fragmentRange = id => globalThis.$dpr && globalThis.$dpr(id);
   sharedConfig.cleanupFragment = id => {
-    const range = sharedConfig.fragmentRange(id);
-    globalThis.$dpm && delete globalThis.$dpm[id];
-    if (range)
-      for (let node = range[0], next; node; node = next) {
-        next = node.nextSibling;
-        node.remove();
-        if (node === range[1]) break;
-      }
+    const range = globalThis.$dpr && globalThis.$dpr(id, 1);
+    if (range) {
+      range[0].remove();
+      range[1] && range[1].remove();
+    }
   };
   sharedConfig.registry = new Map();
   // Multiple hydrate() roots share one sharedConfig, but each call replaces

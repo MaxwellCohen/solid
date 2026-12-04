@@ -336,10 +336,12 @@ export type RevealProps = {
  * the slot it occupies. Once released, the inner group runs its own `order`
  * locally over whatever is still pending. There is no escape hatch.
  *
- * Streaming: a document stream (`renderToStream` without `options.sink`) holds a
- * resolved fragment's HTML until its group releases it, so a browser that
- * patches `<template for>` itself shows the group's order with scripts off. A
- * frame stream sends the HTML as its data arrives and defers only the swap.
+ * Streaming: a document stream (`renderToStream`) holds a resolved fragment's
+ * HTML until its group releases it, so a browser that patches `<template for>`
+ * itself shows the group's order with scripts off. A fragment that brings a
+ * stylesheet link is not held: its HTML goes out as its data arrives, and its
+ * swap waits for the stylesheet and needs scripts. A frame stream sends the HTML
+ * as its data arrives and defers only the swap.
  *
  * Engine support:
  * - `renderToString` fully supports `order="sequential"` (without `collapsed`) and

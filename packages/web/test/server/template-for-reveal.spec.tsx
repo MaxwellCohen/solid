@@ -14,7 +14,28 @@ import { JSDOM } from "jsdom";
 import { renderToStream, Loading, Reveal } from "@solidjs/web";
 import { createMemo } from "solid-js";
 
-const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+// A clock the test drives: waits release in time order with macrotask turns
+// between them, so each settle is flushed before the next one starts.
+const waits: { at: number; go: () => void }[] = [];
+let now = 0;
+let running = false;
+const turn = () => new Promise<void>(r => setTimeout(r));
+async function run() {
+  running = true;
+  while (waits.length) {
+    await turn();
+    await turn();
+    waits.sort((a, b) => a.at - b.at);
+    now = waits[0].at;
+    while (waits.length && waits[0].at === now) waits.shift()!.go();
+  }
+  running = false;
+}
+const delay = (ms: number) =>
+  new Promise<void>(r => {
+    waits.push({ at: now + ms, go: r });
+    running || run();
+  });
 
 function chunks(code: () => any, options?: { noScripts?: boolean }): Promise<string[]> {
   return new Promise(resolve => {

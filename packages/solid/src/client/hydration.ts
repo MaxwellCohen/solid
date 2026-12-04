@@ -2508,7 +2508,7 @@ function initBoundaryResume(
 // === The document fragment ledger (one reveal owner) ===
 //
 // The streaming layer's inline script owns only the parse-time swap
-// MECHANICS ($dfr: replace the `pl-*` range with the template payload, then
+// MECHANICS ($dfr: replace the placeholder range with the template payload, then
 // record the reveal in `_$HY.v[id]`); this module owns the reveal
 // POLICY, and it answers every "what may the document still deliver?"
 // question from records rather than DOM scans. The ledger's states:
@@ -2528,7 +2528,7 @@ function initBoundaryResume(
 // runtime uses via `_$HY.h`). enableServerComponentHydration() publishes the
 // ledger as `_$HY.fr` ({ pending, subscribe }) so integrations (the frames
 // client's document adoption) share this one answer instead of scanning for
-// `pl-*` templates or patching `_$HY.fe` themselves — published from the
+// placeholders or patching `_$HY.fe` themselves — published from the
 // integration's install, since nothing else reads it.
 //
 // Policy: while global hydration is still in progress, swaps proceed —
@@ -2546,8 +2546,8 @@ function initBoundaryResume(
 // component's element has no client boundary at all — its producer ran on
 // the server — and its fragment is the component's content whether or not
 // a client has adopted the element yet. An integration that owns ranges of
-// server markup wholesale installs `_$HY.fa(placeholder)`, a predicate over
-// the fragment's `pl-*` template; a post-done swap it owns proceeds. Nothing
+// server markup wholesale installs `_$HY.fa(element)`, a predicate over
+// the element the fragment's placeholder is in; a post-done swap it owns proceeds. Nothing
 // is ever held inside an owned range, so there is no claim to retire and no
 // replay: disposal is geometry — a disposed range leaves the document, its
 // placeholder with it, and a swap aimed at it is held like any other.
@@ -2634,7 +2634,7 @@ function claimFragment(id: string) {
  * the last reveal of a page never flipped `pending()` false, and a waiter
  * released on exhaustion waited forever.
  *
- * Content whose `pl-*` placeholder range is GONE can never swap either
+ * Content whose placeholder range is GONE can never swap either
  * (#2978, secondary defect): a frame refetch that morphs over the region
  * removes the placeholder, and the swap has nowhere to land — the stale
  * content template alone must not keep the ledger reading "in flight" for
@@ -2649,7 +2649,7 @@ function fragmentPending(hy: any, id: string): boolean {
 }
 
 /**
- * A settled declaration whose swap can no longer land: the `pl-*` placeholder
+ * A settled declaration whose swap can no longer land: the placeholder
  * is still in the document (so $df never ran and the content wasn't inlined)
  * but no content template exists and none is coming (`.s` is set — the
  * resolving chunk already executed). This is the SUPERSEDED fragment shape:
@@ -2665,7 +2665,7 @@ function fragmentSuperseded(id: string): boolean {
 
 /**
  * A settled declaration whose swap has not run yet: its content template and
- * `pl-*` placeholder are both still in the document. `$dfs` holds a swap like
+ * placeholder are both still in the document. `$dfs` holds a swap like
  * this until its stylesheets load, well after the `_fr` ref settles.
  */
 function fragmentParked(id: string): boolean {
@@ -3148,15 +3148,9 @@ function hydratedCreateLoadingBoundary<T, U>(
                 const assets = boundaryAssets(id);
                 assets ? waitAndResume(true, resume, assets) : resume(true);
               })
-            : // Rendered fresh. A rejected fragment swapped in over the
-              // claimed fallback left its nodes — the server's outcome for
-              // the failure, which `$dfr` lists in the reveal record
-              // (#4287) — beside the range the fresh render takes: clear
-              // them first.
-              (revealed || hy.v?.[id]?.forEach?.((n: ChildNode) => n.remove()),
-              IS_OBSERVE
-                ? recover(id, registeredAt, () => resume(shouldHydrate))
-                : resume(shouldHydrate))),
+            : IS_OBSERVE
+              ? recover(id, registeredAt, () => resume(shouldHydrate))
+              : resume(shouldHydrate)),
         assetPromise,
         // A rejection (the server's, or the stream cut short) resumes with 0:
         // the fresh render adopts what the server sent (resumeBoundaryHydration).

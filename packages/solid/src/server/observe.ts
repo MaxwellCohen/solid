@@ -71,7 +71,7 @@ export function serverSlots(): ServerObserve {
 export interface BoundaryEvent {
   /**
    * The boundary's hydration id — the id `SSR_RENDER_ERROR_CONTAINED` names
-   * in `data.boundary`, and the `<template id="pl-…">` placeholder's.
+   * in `data.boundary`, and its placeholder's.
    */
   id: string;
   /** `performance.now()` at discovery: the first render pass began. */

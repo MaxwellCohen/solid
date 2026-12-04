@@ -2048,7 +2048,8 @@ describe("SSR Streaming — CSS Asset Handling", () => {
     const streamOutput = chunks.slice(1).join("");
     expect(streamOutput).not.toContain("function $dfs(");
     expect(streamOutput).not.toContain("function $dfc(");
-    expect(streamOutput).toContain("function $df(");
+    // (with the shell, whose placeholder it reads)
+    expect(chunks[0]).toContain("function $df(");
   });
 
   test("pre-flush lazy CSS goes to head and uses $df (not $dfs) at fragment resolution", async () => {

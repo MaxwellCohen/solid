@@ -1753,8 +1753,8 @@ function isAttrName(prop: string): boolean {
 //   live DOM yet (it
 //   sits inside a flushed-but-unactivated ancestor template held by a reveal
 //   group) queues the id in `_$HY.dq` for retry instead of dropping the
-//   swap. A missing content template means the swap already ran — that stays
-//   a plain no-op and is never queued, so every trigger runs after its
+//   swap. A missing content template means the swap already ran — that is
+//   never queued, so every trigger runs after its
 //   template is parsed: $df tasks are written after it, and a stylesheet
 //   gate writes the template ahead of its links. The runtime's policy calls
 //   back into $dfr for swaps it approves, so the DOM mechanics exist exactly
@@ -1776,6 +1776,11 @@ function isAttrName(prop: string): boolean {
 //   the parser and this runtime), $dpe(node, id)
 //   says whether a node is its `<?end name="X">`, and $dm(node) is a
 //   marker's text whichever way it parsed.
+//   $dpr(id, clear) is the range of a listed placeholder: its start
+//   marker, its end marker, whether its fallback is parked and the template
+//   that parks it; with `clear` it empties the range and unlists the id.
+//   `hydrate()` reads and removes a placeholder through it, so the runtime
+//   goes out with a shell that has one.
 //   A fragment the browser patched natively all the same (template and
 //   placeholder both gone, no reveal on record) is recorded as revealed.
 // - $dfl(id): show a collapsed slot's parked fallback without resolving
@@ -1818,7 +1823,7 @@ function isAttrName(prop: string): boolean {
 //   `<math>` markup never sends it, and `$dfr` takes the content as parsed.
 // - $dfg(id): group-style gate check; reveals a waiting group once all style counts hit zero.
 // - $dfj(ids): reveal a group in registration order, waiting if any member still has pending styles.
-const REPLACE_SCRIPT = `var $dpm=$dpm||{};function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfa(e,t,h){_$HY.fe(e,t),(h=_$HY.hp)&&h[e]&&($dh(h[e]),delete h[e]),$dfd()}function $dm(t){return t.nodeType>6&&(t.target?"?"+t.target+" "+t.data:t.data)}function $dpi(r,t,w,m){for(w=document.createTreeWalker(r,192);t=w.nextNode();)(m=/^[?]start n(?:ame)?="(.*)"$/.exec($dm(t)))&&($dpm[m[1]]=t,t.target&&(t.data='n="'+m[1]+'"'))}function $dpl(e,o,r){return(o=$dpm[e])&&o.isConnected?o:r?0:($dpi(document),$dpl(e,0,1))}function $dpe(n,e){return $dm(n)=='?end name="'+e+'"'}function $dfr(e,n,o,t,a,c,N){if(!(n=document.getElementById(e)))return!$dpl(e)&&!(_$HY.v&&_$HY.v[e])&&((_$HY.v=_$HY.v||{})[e]=1,$dfa(e),1)||0;if(!(o=$dpl(e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;for(a=o;o&&!$dpe(o,e);)t=o.nextSibling,o.remove(),o=t;t=o.parentNode,c=self.$dfn?$dfn(t,n):n.content,$dpi(c),N=[...c.childNodes],self.$dfz&&$dfz(a,o,N),(_$HY.v=_$HY.v||{})[e]=N,o.replaceWith(c),n.remove(),delete $dpm[e],$dfa(e,t);return 1}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}$dpi(document)`;
+const REPLACE_SCRIPT = `var $dpm=$dpm||{};function $df(e){return _$HY.f?_$HY.f(e):$dfr(e)}function $dfa(e,t,h){_$HY.fe(e,t),(h=_$HY.hp)&&h[e]&&($dh(h[e]),delete h[e]),$dfd()}function $dm(t){return t.nodeType>6&&(t.target?"?"+t.target+" "+t.data:t.data)}function $dpi(r,t,w,m){for(w=document.createTreeWalker(r,192);t=w.nextNode();)(m=/^[?]start n(?:ame)?="(.*)"$/.exec($dm(t)))&&($dpm[m[1]]=t,t.target&&(t.data='n="'+m[1]+'"'))}function $dpl(e,o,r){return(o=$dpm[e])&&o.isConnected?o:r?0:($dpi(document),$dpl(e,0,1))}function $dpe(n,e){return $dm(n)=='?end name="'+e+'"'}function $dpr(e,x,o,n,p,t){if((o=$dpm[e])&&o.isConnected){for(p=n=o.nextSibling;n&&!$dpe(n,e);n=t)t=n.nextSibling,x&&n.remove();return x&&delete $dpm[e],[o,n,p&&"template"==p.localName&&p.hasAttribute("p"),p]}}function $dfr(e,n,o,t,a,c,N){if(!(n=document.getElementById(e)))return!$dpl(e)&&!(_$HY.v&&_$HY.v[e])&&((_$HY.v=_$HY.v||{})[e]=1,$dfa(e),1)||0;if(!(o=$dpl(e)))return(_$HY.dq=_$HY.dq||{})[e]=1,0;a=o,o=$dpr(e,1)[1],a.remove(),t=o.parentNode,c=self.$dfn?$dfn(t,n):n.content,$dpi(c),N=[...c.childNodes],self.$dfz&&$dfz(a,o,N),(_$HY.v=_$HY.v||{})[e]=N,o.replaceWith(c),n.remove(),$dfa(e,t);return 1}function $dfd(e,i){if(e=_$HY.dq){_$HY.dq=0;for(i in e)$df(i)}if(e=_$HY.dlq){_$HY.dlq=0;for(i in e)$dfl(i)}}$dpi(document)`;
 // $dfn, written once the page has sent `<svg` or `<math` markup.
 const FOREIGN_SCRIPT = `function $dfn(t,n,c,f,a){if(/xhtml$/.test(t.namespaceURI)||/^(foreignObject|desc|title|annotation-xml|mi|mo|mn|ms|mtext)$/.test(t.localName))return n.content;for(f of n.content.querySelectorAll("img")){c=document.createElement("image");for(a of f.attributes)c.setAttribute(a.name,a.value);f.replaceWith(c)}c=document.createElementNS(t.namespaceURI,t.localName);try{c.innerHTML=n.innerHTML}catch(a){return n.content}f=document.createDocumentFragment();f.append(...c.childNodes);return f}`;
 // $dfz, written once a later swap can change a node list: a fragment with a
@@ -1827,7 +1832,7 @@ const LISTS_SCRIPT = `function $dfz(a,b,N,m,L,i,j){for(m of[_$HY.v,_$HY.hs])for(
 // The stylesheet and reveal-group gate, and collapsed fallbacks ($dfl): written
 // with the first task that needs it ($dfs, $dfj, $dflj), ahead of any gated
 // link.
-const GATE_SCRIPT = `function $dfl(e,o,n,t,p){if(!(o=$dpl(e)))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;for(n=o.nextSibling;n;n=n.nextSibling)if($dpe(n,e))return"template"==(p=o.nextSibling).localName&&p.hasAttribute("p")&&((t=document.createDocumentFragment()).append(...(p.content||p).childNodes),p.remove(),$dpi(t),self.$dfz&&$dfz(n,n,[...t.childNodes,n]),n.before(t),(t=_$HY.fl)&&t[e]&&t[e]()),(t=document.querySelector('template[for="'+e+'"]:not([id])'))&&t.remove(),$dfd(),1;return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfs(e,c,d){(_$HY.sc=_$HY.sc||{})[e]=c,d&&((_$HY.sd=_$HY.sd||{})[e]=1)}function $dfg(e,g,i,k){if(!(g=_$HY.sg&&_$HY.sg[e]))return;for(i=0;i<g.length;i++)if(_$HY.sc&&_$HY.sc[g[i]]>0)return;for(i=0;i<g.length;i++)k=g[i],delete _$HY.sg[k],$df(k)}function $dfc(e){if(--_$HY.sc[e]<=0){delete _$HY.sc[e],_$HY.sg&&_$HY.sg[e]?$dfg(e):!(_$HY.sd&&_$HY.sd[e])&&$df(e);_$HY.sd&&delete _$HY.sd[e]}}function $dfj(e,i,n){for(i=0;i<e.length;i++)if(_$HY.sc&&_$HY.sc[e[i]]>0){for(n=0;n<e.length;n++)(_$HY.sg=_$HY.sg||{})[e[n]]=e;return}for(i=0;i<e.length;i++)$df(e[i])}function $dfe(e,t,k){(t=e.target)&&t.getAttribute&&!t._$dc&&(k=t.getAttribute("data-dfc"))&&(t._$dc=1,$dfc(k))}document.addEventListener("load",$dfe,!0);document.addEventListener("error",$dfe,!0)`;
+const GATE_SCRIPT = `function $dfl(e,r,n,t,p){if(!$dpl(e))return(_$HY.dlq=_$HY.dlq||{})[e]=1,0;if(n=(r=$dpr(e))[1])return r[2]&&(p=r[3],(t=document.createDocumentFragment()).append(...(p.content||p).childNodes),p.remove(),$dpi(t),self.$dfz&&$dfz(n,n,[...t.childNodes,n]),n.before(t),(t=_$HY.fl)&&t[e]&&t[e]()),(t=document.querySelector('template[for="'+e+'"]:not([id])'))&&t.remove(),$dfd(),1;return 0}function $dflj(e,i){for(i=0;i<e.length;i++)$dfl(e[i])}function $dfs(e,c,d){(_$HY.sc=_$HY.sc||{})[e]=c,d&&((_$HY.sd=_$HY.sd||{})[e]=1)}function $dfg(e,g,i,k){if(!(g=_$HY.sg&&_$HY.sg[e]))return;for(i=0;i<g.length;i++)if(_$HY.sc&&_$HY.sc[g[i]]>0)return;for(i=0;i<g.length;i++)k=g[i],delete _$HY.sg[k],$df(k)}function $dfc(e){if(--_$HY.sc[e]<=0){delete _$HY.sc[e],_$HY.sg&&_$HY.sg[e]?$dfg(e):!(_$HY.sd&&_$HY.sd[e])&&$df(e);_$HY.sd&&delete _$HY.sd[e]}}function $dfj(e,i,n){for(i=0;i<e.length;i++)if(_$HY.sc&&_$HY.sc[e[i]]>0){for(n=0;n<e.length;n++)(_$HY.sg=_$HY.sg||{})[e[n]]=e;return}for(i=0;i<e.length;i++)$df(e[i])}function $dfe(e,t,k){(t=e.target)&&t.getAttribute&&!t._$dc&&(k=t.getAttribute("data-dfc"))&&(t._$dc=1,$dfc(k))}document.addEventListener("load",$dfe,!0);document.addEventListener("error",$dfe,!0)`;
 
 // Head patch runtime, emitted once alongside the first head-patch task:
 // - $dha(ops): apply patch ops to document.head — "t" sets the title (and
@@ -2624,7 +2629,8 @@ export function renderToStream(code, options = {}) {
       const styles = meta.styles;
       templated.add(key);
       // A rejected fragment's template is marked `e` (#4287).
-      const tpl = `<template id="${key}"${meta.error ? " e" : ""}>${value}</template>`;
+      const mark = meta.error ? " e" : "";
+      const tpl = `<template id="${key}"${mark}>${value}</template>`;
       for (let i = 0; i < styles.inline.length; i++) {
         buffer.write(renderInlineStyle(styles.inline[i], nonce));
       }
@@ -2657,7 +2663,7 @@ export function renderToStream(code, options = {}) {
         if (context.templateFor && meta.settle && (!meta.error || value)) {
           const entry = {
             key,
-            tpl: tpl.replace(`<template id="${key}"`, `$& for="${key}"`),
+            tpl: `<template id="${key}" for="${key}"${mark}>${value}</template>`,
             plain: tpl,
             settle: meta.settle,
             task: !deferActivation,
@@ -3203,6 +3209,9 @@ export function renderToStream(code, options = {}) {
       if (released.has(entry)) return;
       released.add(entry);
       if (entry.plain) buffer.write(entry.plain);
+      // (Activated on its own: it waits in the runtime's queue for the
+      // content its placeholder is in.)
+      if (entry.task) emitTask(`$df("${entry.key}")`);
       entry.settle && entry.settle();
       for (const dep of entry.deps) release(dep);
       entry.deps = [];
@@ -3312,7 +3321,7 @@ export function renderToStream(code, options = {}) {
     nonce: options.nonce,
     // Declarative patching (`<?start>`/`<template for>`) is the document face's
     // wire format; frame streams have their own transport.
-    templateFor: !options.sink,
+    templateFor: !(options.sink && options.sink.fragment),
     // Which face this render is: a document (the default emission) or a
     // frame stream (`options.sink`). Read by the server runtime's dev check
     // on undeclared unbounded sources, which only a document render pays for.
@@ -3858,6 +3867,12 @@ export function renderToStream(code, options = {}) {
     // AND arrives separately through `sink.asset`. Consume them inside this
     // call (the document sink splices the head synchronously) — a sink that
     // stores the meta and re-reads it later sees late entries twice.
+    // `hydrate()` reads a placeholder through the runtime, and can run
+    // before the first fragment's task.
+    if (!scriptFlushed && context.templateFor && html.includes("<?start name=")) {
+      pushTask(REPLACE_SCRIPT);
+      scriptFlushed = true;
+    }
     sink.shell(html, {
       preloads: tracking.emittedAssets,
       preloadLinks: tracking.preloadLinks,

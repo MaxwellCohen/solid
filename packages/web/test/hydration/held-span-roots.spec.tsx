@@ -47,3 +47,13 @@ test("a head tag registering leaves the span lists", () => {
   expect(hy.hs["1"].map((n: Element) => n.textContent)).toEqual(["one"]);
   dispose();
 });
+
+// A document (or shadow root) is a root to walk, not a marker to read.
+test("hydrate(document) lists the spans under it", () => {
+  const hy = bootstrapHydrationGlobal();
+  document.body.innerHTML = '<!--ph-1--><b _hk="1001">one</b><!--/ph-1-->';
+  const dispose = hydrate(() => document.documentElement, document);
+  expect(hy.hs["1"].map((n: Element) => n.textContent)).toEqual(["one"]);
+  expect(document.body.innerHTML).not.toContain("ph-");
+  dispose();
+});

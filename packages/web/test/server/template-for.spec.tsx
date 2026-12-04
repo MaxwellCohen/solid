@@ -13,7 +13,7 @@ const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
 function render(
   code: () => any,
-  options?: { noScripts?: boolean; onError?: () => void }
+  options?: { noScripts?: boolean; onError?: () => void; sink?: object }
 ): Promise<string> {
   return new Promise(resolve => {
     const chunks: string[] = [];
@@ -215,6 +215,25 @@ describe("templateFor", () => {
     );
     for (const id of activated) expect(html).toContain(`<template id="${id}"`);
     expect(activated.length).toBeGreaterThan(1);
+  });
+
+  // The placeholder is what the fragment writer's runtime swaps: a sink that
+  // leaves `fragment` to the document writes ranges, like the document.
+  test("a sink that does not write fragments keeps the document's placeholder", async () => {
+    const html = await render(App, { sink: { asset() {} } });
+    expect(html).toMatch(/<\?start name="([^"]+)"><i[^>]*>wait<\/i><\?end name="\1">/);
+    expect(html).not.toContain("pl-");
+    expect(html).toMatch(/<template id="([^"]+)" for="\1">/);
+  });
+
+  test("the runtime goes with a shell that has a placeholder", async () => {
+    const chunks: string[] = [];
+    await new Promise<void>(resolve =>
+      renderToStream(App).pipe({ write: (c: string) => void chunks.push(c), end: resolve })
+    );
+    expect(chunks[0]).toContain('<?start name="');
+    expect(chunks[0]).toContain("function $dpr(");
+    expect(chunks.slice(1).join("")).not.toContain("function $dpr(");
   });
 
   test("noScripts: the ranges and `for` templates ship without the runtime", async () => {
