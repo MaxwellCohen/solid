@@ -6,7 +6,8 @@
 // placeholders (its peer range allows the pair): the server wrote `pl-ID`
 // placeholders, and the fragment ledger has to find them itself.
 import { afterEach, expect, test } from "vitest";
-import { enableHydration, enableServerComponentHydration } from "solid-js";
+import { enableHydration } from "solid-js";
+import { enableServerComponentHydration } from "solid-js/internal";
 
 afterEach(() => {
   document.body.innerHTML = "";
