@@ -2589,8 +2589,14 @@ function ownedFragment(id: string) {
 }
 
 // A fragment's placeholder in the document: the start marker the inline
-// runtime listed (`$dpm`).
-function placeholder(id: string, p = (globalThis as any).$dpm?.[id]) {
+// runtime listed (`$dpm`). A runtime that keeps no list is an older
+// `@solidjs/web`'s (its peer range allows this `solid-js`), which swaps
+// `pl-ID` templates.
+function placeholder(
+  id: string,
+  m = (globalThis as any).$dpm,
+  p = m ? m[id] : document.getElementById("pl-" + id)
+) {
   return p && p.isConnected && p;
 }
 
